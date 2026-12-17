@@ -1,1201 +1,695 @@
 <!DOCTYPE html>
-<html lang="ja"><head><script>(function(){
-function slug(s){
-  try{return s.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu,'').replace(/\s+/g,'-');}
-  catch(e){return s.trim().toLowerCase().replace(/[^a-z0-9\s_-]/g,'').replace(/\s+/g,'-');}
-}
-function findHashTarget(hash){
-  if(!hash||hash==='#')return null;
-  var raw=hash.charAt(0)==='#'?hash.slice(1):hash;
-  var dec=raw;
-  try{dec=decodeURIComponent(raw);}catch(e){}
-  var el=document.getElementById(raw)||document.getElementById(dec);
-  if(el)return el;
-  try{
-    if(typeof CSS!=='undefined'&&CSS.escape){
-      el=document.querySelector('[name="'+CSS.escape(raw)+'"]')||
-         document.querySelector('[name="'+CSS.escape(dec)+'"]');
-    }else{
-      var named=document.getElementsByName(raw);
-      if(named&&named.length>0)return named[0];
-    }
-  }catch(e){}
-  if(el)return el;
-  var targetSlug=slug(dec);
-  if(targetSlug){
-    var headings=document.querySelectorAll('h1,h2,h3,h4,h5,h6');
-    for(var i=0;i<headings.length;i++){
-      if(slug(headings[i].textContent||'')===targetSlug)return headings[i];
-    }
-  }
-  return null;
-}
-function getInPageHash(a,href){
-  if(href.charAt(0)==='#')return href;
-  try{
-    var u=new URL(href,window.location.href);
-    if(u.hash&&u.origin===window.location.origin&&u.pathname===window.location.pathname){
-      return u.hash;
-    }
-  }catch(e){}
-  return null;
-}
-function findAnchor(target){
-  var el=target instanceof Element?target:(target&&target.parentElement?target.parentElement:null);
-  return el&&typeof el.closest==='function'?el.closest('a'):null;
-}
-function configureAnchor(a){
-  var href=a.getAttribute('href');
-  if(!href||href.trim().toLowerCase().indexOf('javascript:')===0||a.hasAttribute('download'))return;
-  if(getInPageHash(a,href)!==null)return;
-  var t=a.getAttribute('target');
-  if(!t||t.toLowerCase()!=='_blank'){a.setAttribute('target','_blank');}
-  if(!a.getAttribute('rel')){a.setAttribute('rel','noopener noreferrer');}
-}
-function configureAllAnchors(){
-  var anchors=document.querySelectorAll('a[href]');
-  for(var i=0;i<anchors.length;i++){configureAnchor(anchors[i]);}
-}
-if(document.readyState==='loading'){
-  document.addEventListener('DOMContentLoaded',configureAllAnchors,{once:true});
-}else{
-  configureAllAnchors();
-}
-document.addEventListener('click',function(event){
-  var a=findAnchor(event.target);
-  if(a)configureAnchor(a);
-},{capture:true});
-document.addEventListener('click',function(event){
-  if(event.defaultPrevented)return;
-  var a=findAnchor(event.target);
-  if(!a)return;
-  var href=a.getAttribute('href');
-  if(!href||href.trim().toLowerCase().indexOf('javascript:')===0||a.hasAttribute('download'))return;
-  var hash=getInPageHash(a,href);
-  if(hash===null)return;
-  event.preventDefault();
-  if(hash==='#'){window.scrollTo({top:0,behavior:'smooth'});return;}
-  var targetEl=findHashTarget(hash);
-  if(targetEl){targetEl.scrollIntoView({behavior:'smooth',block:'start'});}
-});
-})();</script>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>暗記フラッシュカード（忘却曲線＆ハリネズミ）</title>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>画像解説つきフラッシュカード</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <style>
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
+    :root {
+      color-scheme: light;
     }
     body {
-      font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
-      background-color: #f8fafc;
-      color: #0f172a;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      line-height: 1.5;
-      -webkit-font-smoothing: antialiased;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Inter", sans-serif;
+      background: linear-gradient(180deg, #e9f4f8 0%, #f2f8fa 55%, #f7f4ed 100%);
+      color: #42372e;
     }
-    button, input, select, textarea {
-      font: inherit;
-      color: inherit;
-    }
-    button {
-      cursor: pointer;
-      border: none;
-      background: none;
-    }
-    .hidden {
-      display: none !important;
-    }
-
-    /* Header */
-    .app-header {
-      background: #ffffff;
-      border-bottom: 1px solid #e2e8f0;
-      position: sticky;
-      top: 0;
-      z-index: 20;
-    }
-    .header-inner {
-      max-width: 768px;
-      margin: 0 auto;
-      padding: 12px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-    .brand-badge {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      background: #4f46e5;
-      color: #ffffff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 14px;
-      flex-shrink: 0;
-    }
-    .brand-title {
-      margin: 0;
-      font-weight: 700;
-      font-size: 17px;
-      color: #0f172a;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .offline-pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 2px 8px;
-      border-radius: 9999px;
-      background: #ecfdf5;
-      color: #047857;
-      font-size: 11px;
-      font-weight: 600;
-      flex-shrink: 0;
-    }
-    .nav-tabs {
-      display: flex;
-      align-items: center;
-      background: #f1f5f9;
-      padding: 4px;
-      border-radius: 12px;
-      flex-shrink: 0;
-    }
-    .nav-tab {
-      padding: 6px 14px;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: 600;
-      color: #475569;
-      transition: background-color 0.15s, color 0.15s;
-    }
-    .nav-tab:hover {
-      color: #0f172a;
-    }
-    .nav-tab.active {
-      background: #ffffff;
-      color: #0f172a;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-    }
-
-    /* Main */
-    .main-container {
-      flex: 1;
-      max-width: 768px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 20px 16px 32px;
-    }
-    .stack-md > * + * {
-      margin-top: 18px;
-    }
-    .stack-lg > * + * {
-      margin-top: 24px;
-    }
-
-    /* Panels & Inputs */
-    .panel {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 16px;
-      padding: 16px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    }
-    .panel-lg {
-      padding: 20px;
-    }
-    .controls-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .deck-picker {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex: 1 1 200px;
-      min-width: 0;
-    }
-    .deck-label {
-      font-size: 12px;
-      font-weight: 600;
-      color: #64748b;
-      flex-shrink: 0;
-    }
-    .input-field, .select-field, .textarea-field {
-      width: 100%;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 8px 12px;
-      font-size: 14px;
-      color: #1e293b;
-      outline: none;
-      transition: border-color 0.15s, box-shadow 0.15s;
-    }
-    .input-field:focus, .select-field:focus, .textarea-field:focus {
-      border-color: #4f46e5;
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
-    }
-    .select-field {
-      font-weight: 500;
-    }
-    .textarea-field {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      resize: vertical;
-    }
-    .btn-group {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-    .btn-sm {
-      padding: 7px 11px;
-      border-radius: 10px;
-      font-size: 12px;
-      font-weight: 600;
-      border: 1px solid #e2e8f0;
-      background: #ffffff;
-      color: #334155;
-      transition: background-color 0.15s, border-color 0.15s, color 0.15s;
-    }
-    .btn-sm:hover {
-      background: #f8fafc;
-    }
-    .btn-sm.active-filter {
-      border-color: #4f46e5;
-      background: #eef2ff;
-      color: #4338ca;
-    }
-    .btn-sm.danger:hover {
-      color: #e11d48;
-      border-color: #fecdd3;
-    }
-    .btn-sm.quick-add {
-      border-color: #c7d2fe;
-      background: #eef2ff;
-      color: #4338ca;
-    }
-    .btn-sm.quick-add:hover {
-      background: #e0e7ff;
-    }
-
-    /* Progress */
-    .progress-wrap {
-      margin-top: 12px;
-    }
-    .progress-meta {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      font-weight: 500;
-      color: #475569;
-      margin-bottom: 6px;
-    }
-    .progress-track {
-      width: 100%;
-      height: 8px;
-      background: #f1f5f9;
-      border-radius: 9999px;
-      overflow: hidden;
-    }
-    .progress-fill {
-      height: 100%;
-      background: #10b981;
-      border-radius: 9999px;
-      transition: width 0.3s ease;
-    }
-
-    /* Hedgehog Meadow */
-    .hedgehog-panel {
-      background: linear-gradient(135deg, #f0fdf4 0%, #fefce8 100%);
-      border: 1px solid #bbf7d0;
-      border-radius: 16px;
-      padding: 12px 16px;
-    }
-    .hedgehog-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-    .hedgehog-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: #166534;
-    }
-    .hedgehog-count {
-      font-size: 12px;
-      font-weight: 700;
-      color: #15803d;
-      background: #ffffff;
-      padding: 2px 10px;
-      border-radius: 9999px;
-      border: 1px solid #bbf7d0;
-    }
-    .hedgehog-garden {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      min-height: 28px;
-      align-items: center;
-      font-size: 20px;
-      line-height: 1.2;
-      max-height: 112px;
-      overflow-y: auto;
-    }
-    .hedgehog-empty {
-      font-size: 12px;
-      color: #65a30d;
-      font-weight: 500;
-    }
-    @keyframes hopIn {
-      0% { transform: scale(0.4) translateY(6px); opacity: 0; }
-      70% { transform: scale(1.2) translateY(-3px); opacity: 1; }
+    @keyframes eggPop {
+      0% { transform: scale(0.4) translateY(8px); opacity: 0; }
+      65% { transform: scale(1.18) translateY(-2px); opacity: 1; }
       100% { transform: scale(1) translateY(0); opacity: 1; }
     }
-    .hedgehog-new {
-      display: inline-block;
-      animation: hopIn 0.35s ease-out;
+    .egg-item {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      line-height: 1;
+      transition: transform 0.15s ease;
+    }
+    .egg-item:hover {
+      transform: translateY(-2px) scale(1.12);
+    }
+    .egg-pop {
+      animation: eggPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    /* 3D Flashcard */
-    .perspective-1200 {
-      perspective: 1200px;
-      width: 100%;
+    /* 3D Card Flip */
+    .card-scene {
+      perspective: 1400px;
     }
-    .flashcard {
+    .card-flipper {
       position: relative;
       width: 100%;
-      min-height: 290px;
-      cursor: pointer;
-      user-select: none;
       transform-style: preserve-3d;
-      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .flashcard.is-flipped {
+    .card-flipper.is-flipped {
       transform: rotateY(180deg);
     }
     .card-face {
-      position: absolute;
-      inset: 0;
-      border-radius: 24px;
-      padding: 22px 26px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
-      box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.12), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
     }
-    .card-front {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-    }
-    .card-back {
-      background: #f5f7ff;
-      border: 2px solid #c7d2fe;
+    .card-face-back {
       transform: rotateY(180deg);
     }
-    .card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
     }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      padding: 4px 10px;
+    ::-webkit-scrollbar-thumb {
+      background: #c7bba9;
       border-radius: 9999px;
-      font-size: 12px;
-      font-weight: 600;
     }
-    .badge-new {
-      background: #fef3c7;
-      color: #b45309;
-    }
-    .badge-review {
-      background: #e0f2fe;
-      color: #0369a1;
-    }
-    .badge-retry {
-      background: #ffe4e6;
-      color: #be123c;
-    }
-    .badge-known {
-      background: #d1fae5;
-      color: #047857;
-    }
-    .badge-answer {
-      background: #e0e7ff;
-      color: #4338ca;
-    }
-    .card-counter {
-      font-size: 12px;
-      font-weight: 600;
-      color: #94a3b8;
-    }
-    .card-body {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 16px 0;
-      gap: 12px;
-    }
-    .card-front-text {
-      margin: 0;
-      font-size: clamp(22px, 4vw, 30px);
-      font-weight: 700;
-      color: #0f172a;
-      line-height: 1.35;
-      word-break: break-word;
-      max-width: 100%;
-    }
-    .card-back-text {
-      margin: 0;
-      font-size: clamp(18px, 3vw, 24px);
-      font-weight: 700;
-      color: #0f172a;
-      line-height: 1.4;
-      word-break: break-word;
-      max-width: 100%;
-    }
-    .card-note-text {
-      margin: 0;
-      font-size: 14px;
-      color: #475569;
-      line-height: 1.6;
-      max-width: 460px;
-      word-break: break-word;
-    }
-    .card-hint {
-      text-align: center;
-      font-size: 12px;
-      font-weight: 500;
-      color: #94a3b8;
-    }
-    .card-back .card-hint {
-      color: #818cf8;
+    ::-webkit-scrollbar-track {
+      background: transparent;
     }
 
-    /* Study Actions */
-    .study-actions {
-      margin-top: 18px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-    }
-    .btn-primary {
-      padding: 12px 24px;
-      border-radius: 16px;
-      background: #4f46e5;
-      color: #ffffff;
-      font-size: 14px;
-      font-weight: 600;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
-      transition: background-color 0.15s;
-    }
-    .btn-primary:hover {
-      background: #4338ca;
-    }
-    .answer-actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      width: 100%;
-      max-width: 380px;
-    }
-    .btn-again {
-      flex: 1;
-      padding: 12px 16px;
-      border-radius: 16px;
-      background: #ffe4e6;
-      color: #9f1239;
-      font-size: 14px;
-      font-weight: 600;
-      transition: background-color 0.15s;
-    }
-    .btn-again:hover {
-      background: #fecdd3;
-    }
-    .btn-known {
-      flex: 1;
-      padding: 12px 16px;
-      border-radius: 16px;
-      background: #059669;
-      color: #ffffff;
-      font-size: 14px;
-      font-weight: 600;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
-      transition: background-color 0.15s;
-    }
-    .btn-known:hover {
-      background: #047857;
-    }
-    .nav-prev-next {
-      margin-top: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 16px;
-    }
-    .btn-ghost {
-      padding: 6px 12px;
-      border-radius: 8px;
-      font-size: 12px;
-      font-weight: 500;
-      color: #64748b;
-      transition: background-color 0.15s, color 0.15s;
-    }
-    .btn-ghost:hover {
-      color: #0f172a;
-      background: #e2e8f0;
+    /* Drag-over highlight */
+    .dropzone-active {
+      border-color: #9e8268 !important;
+      background-color: #faf5ee !important;
     }
 
-    /* Empty / Complete */
-    .empty-stage {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 24px;
-      padding: 36px 24px;
-      text-align: center;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
     }
-    .empty-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 16px;
-      background: #d1fae5;
-      color: #059669;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin: 0 auto 16px;
-      font-size: 24px;
-      font-weight: 700;
-    }
-    .empty-icon.plus {
-      background: #e0e7ff;
-      color: #4f46e5;
-    }
-    .empty-title {
-      margin: 0 0 6px;
-      font-size: 18px;
-      font-weight: 700;
-      color: #0f172a;
-    }
-    .empty-desc {
-      margin: 0 0 20px;
-      font-size: 14px;
-      color: #475569;
-    }
-    .btn-secondary {
-      padding: 10px 18px;
-      border-radius: 12px;
-      border: 1px solid #e2e8f0;
-      background: #ffffff;
-      color: #334155;
-      font-size: 14px;
-      font-weight: 600;
-    }
-    .btn-secondary:hover {
-      background: #f8fafc;
-    }
-
-    /* Manage View */
-    .section-heading {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 700;
-      color: #0f172a;
-    }
-    .form-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 20px;
-    }
-    @media (min-width: 720px) {
-      .form-grid {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-    .field-label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      color: #475569;
-      margin-bottom: 4px;
-    }
-    .field-wrap {
-      margin-bottom: 12px;
-    }
-    .btn-full {
-      width: 100%;
-      padding: 10px 16px;
-      border-radius: 12px;
-      font-size: 14px;
-      font-weight: 600;
-      color: #ffffff;
-      background: #4f46e5;
-      transition: background-color 0.15s;
-    }
-    .btn-full:hover {
-      background: #4338ca;
-    }
-    .btn-dark {
-      background: #0f172a;
-      color: #ffffff;
-      padding: 8px 16px;
-      border-radius: 12px;
-      font-size: 14px;
-      font-weight: 600;
-      flex-shrink: 0;
-    }
-    .btn-dark:hover {
-      background: #1e293b;
-    }
-    .btn-full.dark {
-      background: #0f172a;
-    }
-    .btn-full.dark:hover {
-      background: #1e293b;
-    }
-    .card-list {
-      margin-top: 12px;
-    }
-    .card-row {
-      padding: 14px 0;
-      border-top: 1px solid #f1f5f9;
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .card-row:first-child {
-      border-top: none;
-    }
-    .card-row-main {
-      min-width: 0;
-      flex: 1;
-    }
-    .card-row-head {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 4px;
-    }
-    .card-row-num {
-      font-size: 12px;
-      font-family: ui-monospace, monospace;
-      color: #94a3b8;
-    }
-    .card-row-front {
-      font-size: 14px;
-      font-weight: 700;
-      color: #0f172a;
-      word-break: break-word;
-    }
-    .card-row-back {
-      margin: 0;
-      font-size: 14px;
-      color: #334155;
-      word-break: break-word;
-    }
-    .card-row-note {
-      margin: 4px 0 0;
-      font-size: 12px;
-      color: #64748b;
-      word-break: break-word;
-    }
-    .srs-meta {
-      font-size: 11px;
-      color: #64748b;
-      font-weight: 500;
-    }
-
-    /* Modals & Toast */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.45);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 50;
-    }
-    .modal-box {
-      background: #ffffff;
-      border-radius: 18px;
-      max-width: 420px;
-      width: 100%;
-      padding: 20px;
-      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
-    }
-    .modal-title {
-      margin: 0 0 8px;
-      font-size: 16px;
-      font-weight: 700;
-      color: #0f172a;
-    }
-    .modal-msg {
-      margin: 0 0 16px;
-      font-size: 14px;
-      color: #475569;
-    }
-    .modal-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-    }
-    .btn-danger {
-      padding: 8px 16px;
-      border-radius: 10px;
-      background: #e11d48;
-      color: #ffffff;
-      font-size: 14px;
-      font-weight: 600;
-    }
-    .btn-danger:hover {
-      background: #be123c;
-    }
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #0f172a;
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 10px 16px;
-      border-radius: 12px;
-      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s;
-      z-index: 60;
-      white-space: nowrap;
-    }
-    .toast.show {
-      opacity: 1;
+    .animate-fade-in {
+      animation: fadeIn 0.22s ease-out;
     }
   </style>
 </head>
-<body>
+<body class="min-h-screen flex flex-col">
   <!-- Header -->
-  <header class="app-header">
-    <div class="header-inner">
-      <div class="brand">
-        <div class="brand-badge">記</div>
-        <h1 class="brand-title">暗記フラッシュカード</h1>
-        <span class="offline-pill">オフライン対応</span>
+  <header class="sticky top-0 z-30 bg-[#fffdf8]/90 backdrop-blur border-b border-[#d9e7ee]">
+    <div class="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-[#94775d] text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+        </div>
+        <h1 class="hidden md:block font-bold text-base tracking-tight text-stone-800 shrink-0">フラッシュカード</h1>
+        <button id="btn-open-profiles" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#eef4f6] hover:bg-stone-200/80 text-stone-700 text-xs sm:text-sm font-semibold transition max-w-[160px] sm:max-w-[220px] min-w-0" title="試験・プロフィールを切り替え">
+          <i data-lucide="graduation-cap" class="w-3.5 h-3.5 text-[#8c6e54] shrink-0"></i>
+          <span id="active-profile-label" class="truncate">マイ試験</span>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-stone-400 shrink-0"></i>
+        </button>
       </div>
-      <nav class="nav-tabs" aria-label="モード切替">
-        <button id="tabStudy" type="button" class="nav-tab active">学習する</button>
-        <button id="tabManage" type="button" class="nav-tab">カード管理</button>
+
+      <nav class="flex items-center bg-[#eef4f6] p-1 rounded-xl shrink-0" aria-label="メインナビゲーション">
+        <button id="tab-study" type="button" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-[#fffefb] text-[#7a6048] shadow-sm">
+          <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+          <span>学習</span>
+        </button>
+        <button id="tab-manage" type="button" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 text-stone-600 hover:text-stone-900">
+          <i data-lucide="folder-kanban" class="w-3.5 h-3.5"></i>
+          <span>カード管理</span>
+        </button>
       </nav>
     </div>
   </header>
 
-  <!-- Main -->
-  <main class="main-container">
-    <!-- Study View -->
-    <section id="studyView" class="stack-md">
-      <!-- Hedgehog Motivation Panel -->
-      <div class="hedgehog-panel">
-        <div class="hedgehog-header">
-          <span class="hedgehog-title">ハリネズミ牧場（自動保存）</span>
-          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-            <span id="hedgehogCount" class="hedgehog-count">累計正解: 0 枚</span>
-            <button id="exportHtmlBtn" type="button" class="btn-sm quick-add" style="padding: 3px 8px; font-size: 11px;">HTMLごと保存</button>
-            <button id="exportJsonBtn" type="button" class="btn-sm" style="padding: 3px 8px; font-size: 11px;">進捗保存</button>
-            <button id="importJsonBtn" type="button" class="btn-sm" style="padding: 3px 8px; font-size: 11px;">読込</button>
-            <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden">
-          </div>
+  <!-- Main Content -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-5 sm:py-6">
+    <!-- STUDY VIEW -->
+    <section id="view-study" class="animate-fade-in">
+      <!-- Deck & Options Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2 flex-1 min-w-[180px]">
+          <label for="study-deck-filter" class="sr-only">デッキ選択</label>
+          <select id="study-deck-filter" class="flex-1 sm:flex-none sm:min-w-[190px] bg-[#fffefb] border border-[#dce6ea] rounded-xl px-3 py-2 text-sm font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-[#b3977c]">
+            <option value="all">すべてのデッキ</option>
+          </select>
+          <button id="btn-study-shuffle" type="button" class="px-3 py-2 rounded-xl border border-[#dce6ea] bg-[#fffefb] text-stone-600 hover:bg-[#f8f6f0] transition flex items-center gap-1.5 text-sm font-medium shrink-0" title="カードをシャッフル">
+            <i data-lucide="shuffle" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">シャッフル</span>
+          </button>
         </div>
-        <div id="hedgehogGarden" class="hedgehog-garden"><span class="hedgehog-empty">正解するとここに 🦔 が並びます！</span></div>
-      </div>
 
-      <!-- Deck & Controls -->
-      <div class="panel">
-        <div class="controls-row">
-          <div class="deck-picker">
-            <label for="deckSelect" class="deck-label">デッキ</label>
-            <select id="deckSelect" class="select-field"><option value="deck-db">データベース (6枚)</option><option value="deck-net">ネットワーク (16枚)</option><option value="deck-sec">セキュリティ (12枚)</option></select>
-          </div>
-          <div class="btn-group">
-            <button id="quickAddBtn" type="button" class="btn-sm quick-add">＋ 単語を追加</button>
-            <button id="filterUnlearnedBtn" type="button" class="btn-sm active-filter">今日の復習のみ</button>
-            <button id="shuffleBtn" type="button" class="btn-sm">シャッフル</button>
-            <button id="resetProgressBtn" type="button" class="btn-sm danger">進捗リセット</button>
-          </div>
-        </div>
-        <div class="progress-wrap">
-          <div class="progress-meta">
-            <span id="progressLabel">今日の残り 6 枚（定着進行中 0 / 6）</span>
-            <span id="progressPercent">0%</span>
-          </div>
-          <div class="progress-track">
-            <div id="progressBar" class="progress-fill" style="width: 0%"></div>
-          </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-quick-bulk" type="button" class="px-3 py-2 rounded-xl border border-[#dfd2c0] bg-[#faf5ee] hover:bg-[#f2e9dc] text-[#7a6048] text-sm font-semibold transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">テキスト一括登録</span>
+            <span class="sm:hidden">一括登録</span>
+          </button>
+          <button id="btn-quick-add" type="button" class="px-3.5 py-2 rounded-xl bg-[#94775d] hover:bg-[#7f654e] text-white text-sm font-semibold transition flex items-center gap-1.5 shadow-sm shrink-0">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>カード追加</span>
+          </button>
         </div>
       </div>
 
-      <!-- Card Stage -->
-      <div id="cardStage">
-        <div class="perspective-1200">
-          <div id="flashcard" role="button" tabindex="0" aria-label="フラッシュカードをめくる" class="flashcard">
-            <div class="card-face card-front">
-              <div class="card-top">
-                <span id="cardStatusBadgeFront" class="badge badge-new">新規</span>
-                <span id="cardCounterFront" class="card-counter">1 / 6</span>
+      <!-- Progress & Stats -->
+      <div class="bg-[#fffefb] border border-[#dce6ea] rounded-2xl p-3.5 mb-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm mb-2">
+          <div class="font-semibold text-stone-700">
+            カード <span id="study-counter" class="text-[#8c6e54] tabular-nums">0 / 0</span>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              覚えた <span id="stat-mastered" class="tabular-nums">0</span>
+            </span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              学習中 <span id="stat-learning" class="tabular-nums">0</span>
+            </span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#eef4f6] text-stone-600 font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-stone-400"></span>
+              未学習 <span id="stat-new" class="tabular-nums">0</span>
+            </span>
+          </div>
+        </div>
+        <div class="w-full h-2 bg-[#eef4f6] rounded-full overflow-hidden">
+          <div id="study-progress-bar" class="h-full bg-[#8db9cc] rounded-full transition-all duration-300" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="study-empty" class="hidden bg-[#fffefb] border border-dashed border-stone-300 rounded-3xl p-10 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-[#eef5f8] text-[#8c6e54] flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="image-plus" class="w-6 h-6"></i>
+        </div>
+        <p class="font-semibold text-stone-800 mb-1">カードがありません</p>
+        <p class="text-sm text-stone-500 mb-4">新しいカードを追加して、解説に画像ファイルを登録してみましょう。</p>
+        <button id="btn-empty-add" type="button" class="px-4 py-2 rounded-xl bg-[#94775d] hover:bg-[#7f654e] text-white text-sm font-semibold transition inline-flex items-center gap-1.5">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>最初のカードを作成</span>
+        </button>
+      </div>
+
+      <!-- Flashcard Area -->
+      <div id="study-card-area" class="space-y-4">
+        <div class="card-scene">
+          <div id="card-flipper" class="card-flipper min-h-[300px] sm:min-h-[340px]">
+            <!-- Front Face (Question) -->
+            <div id="card-front" role="button" tabindex="0" aria-label="カードをめくって解答を表示" class="card-face bg-[#fffefb] border border-[#dce6ea] rounded-3xl p-6 sm:p-8 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col justify-between min-h-[300px] sm:min-h-[340px] select-none">
+              <div class="flex items-center justify-between gap-2">
+                <span id="front-deck-badge" class="px-2.5 py-1 rounded-full bg-[#eef5f8] text-[#7a6048] text-xs font-semibold truncate max-w-[65%]">デッキ</span>
+                <span id="front-status-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#eef4f6] text-stone-600 shrink-0">未学習</span>
               </div>
-              <div class="card-body">
-                <p id="cardFrontText" class="card-front-text">外部スキーマ</p>
+
+              <div class="my-6 text-center">
+                <div id="front-question" class="text-xl sm:text-2xl font-bold text-stone-800 leading-relaxed whitespace-pre-wrap break-words"></div>
               </div>
-              <div class="card-hint">クリックまたは Space キーで答えを見る</div>
+
+              <div class="flex items-center justify-between text-xs text-stone-400">
+                <span id="front-has-image" class="hidden inline-flex items-center gap-1 text-[#689bb2] font-medium">
+                  <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                  解説画像あり
+                </span>
+                <span class="ml-auto inline-flex items-center gap-1 font-medium text-stone-500">
+                  タップして解答を表示
+                  <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                </span>
+              </div>
             </div>
-            <div class="card-face card-back">
-              <div class="card-top">
-                <span class="badge badge-answer">答え</span>
-                <span id="cardCounterBack" class="card-counter">1 / 6</span>
+
+            <!-- Back Face (Answer & Explanation + Image) -->
+            <div id="card-back" class="card-face card-face-back absolute inset-0 bg-[#fffefb] border-2 border-[#dfd2c0] rounded-3xl p-6 sm:p-7 shadow-md flex flex-col min-h-[300px] sm:min-h-[340px] overflow-y-auto">
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">解答・解説</span>
+                <div class="flex items-center gap-1">
+                  <button id="btn-card-edit-inline" type="button" class="p-1.5 rounded-lg text-stone-400 hover:text-[#8c6e54] hover:bg-[#eef5f8] transition" title="このカードを編集">
+                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                  </button>
+                  <button id="btn-flip-to-front" type="button" class="px-2 py-1 rounded-lg text-xs font-medium text-stone-500 hover:text-stone-800 hover:bg-[#eef4f6] transition inline-flex items-center gap-1">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    問題へ
+                  </button>
+                </div>
               </div>
-              <div class="card-body">
-                <p id="cardBackText" class="card-back-text">外部の図式(利用者から見た見え方)</p>
-                <p id="cardNoteText" class="card-note-text">英語: External schema ｜ 分野: データベース</p>
+
+              <div id="back-origin-wrap" class="hidden mb-2.5">
+                <div id="back-origin" class="inline-block px-2.5 py-1 rounded-lg bg-[#eef5f8] text-[#66503d] text-xs sm:text-sm font-semibold break-words"></div>
               </div>
-              <div class="card-hint">1 / ←: もう一度（やり直し） ｜ 2 / →: 覚えた！（正解）</div>
+
+              <div class="mb-3 pb-3 border-b border-[#eae5db]">
+                <div id="back-answer" class="text-lg sm:text-xl font-bold text-stone-900 whitespace-pre-wrap break-words"></div>
+              </div>
+
+              <div id="back-explanation-wrap" class="space-y-3 flex-1">
+                <div>
+                  <div id="back-explanation" class="text-sm sm:text-base text-stone-700 leading-relaxed whitespace-pre-wrap break-words"></div>
+                </div>
+
+                <!-- Explanation Image Display -->
+                <div id="back-image-wrap" class="hidden pt-1">
+                  <div class="relative group rounded-2xl overflow-hidden border border-[#dce6ea] bg-[#f8f6f0] inline-block max-w-full">
+                    <img id="back-image" src="" alt="解説画像" class="max-w-full max-h-60 object-contain mx-auto cursor-zoom-in block" />
+                    <button id="btn-zoom-image" type="button" class="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-stone-900/75 hover:bg-stone-900 text-white text-xs font-medium backdrop-blur-sm transition flex items-center gap-1">
+                      <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                      拡大
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="study-actions">
-          <button id="flipBtn" type="button" class="btn-primary">答えを見る (Space)</button>
-          <div id="answerActions" class="answer-actions hidden">
-            <button id="againBtn" type="button" class="btn-again">もう一度 (1)</button>
-            <button id="knownBtn" type="button" class="btn-known">覚えた！ (2)</button>
+        <!-- Rating Buttons (Visible nicely below card) -->
+        <div id="rating-controls" class="bg-[#fffefb] border border-[#dce6ea] rounded-2xl p-3 shadow-sm transition">
+          <p class="text-[11px] font-semibold text-stone-400 text-center mb-2" id="rating-hint">カードをめくって理解度をチェック</p>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-rate="again" type="button" class="rate-btn py-2.5 px-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs sm:text-sm transition flex flex-col sm:flex-row items-center justify-center gap-1 disabled:opacity-40 disabled:pointer-events-none">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>もう一度 (1)</span>
+            </button>
+            <button data-rate="hard" type="button" class="rate-btn py-2.5 px-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold text-xs sm:text-sm transition flex flex-col sm:flex-row items-center justify-center gap-1 disabled:opacity-40 disabled:pointer-events-none">
+              <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
+              <span>難しい (2)</span>
+            </button>
+            <button data-rate="good" type="button" class="rate-btn py-2.5 px-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs sm:text-sm transition flex flex-col sm:flex-row items-center justify-center gap-1 disabled:opacity-40 disabled:pointer-events-none">
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+              <span>覚えた (3)</span>
+            </button>
           </div>
         </div>
 
-        <div class="nav-prev-next">
-          <button id="prevCardBtn" type="button" class="btn-ghost">← 前のカード</button>
-          <button id="nextCardBtn" type="button" class="btn-ghost">次のカード →</button>
-        </div>
-      </div>
+        <!-- Prev / Flip / Next Navigation -->
+        <div class="flex items-center justify-between gap-2">
+          <button id="btn-prev" type="button" class="px-4 py-2.5 rounded-xl bg-[#fffefb] border border-[#dce6ea] hover:bg-[#f8f6f0] text-stone-700 text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            <span>前へ</span>
+          </button>
 
-      <!-- Empty / Complete -->
-      <div id="emptyStage" class="empty-stage hidden">
-        <div id="emptyIcon" class="empty-icon">🦔</div>
-        <h2 id="emptyTitle" class="empty-title">今日の復習はすべて完了しました！</h2>
-        <p id="emptyDesc" class="empty-desc">初回正解から1・3・7・14・28日後に自動で再登場します。次の日以降も続きから再開できます。</p>
-        <div class="btn-group" style="justify-content: center;">
-          <button id="showAllCardsBtn" type="button" class="btn-primary">全カードで自由練習</button>
-          <button id="emptyGoManageBtn" type="button" class="btn-secondary">カードを追加する</button>
+          <button id="btn-flip" type="button" class="flex-1 max-w-xs px-4 py-2.5 rounded-xl bg-[#7b624b] hover:bg-[#66503d] text-white text-sm font-semibold transition flex items-center justify-center gap-1.5 shadow-sm">
+            <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+            <span id="btn-flip-label">解答を見る</span>
+          </button>
+
+          <button id="btn-next" type="button" class="px-4 py-2.5 rounded-xl bg-[#fffefb] border border-[#dce6ea] hover:bg-[#f8f6f0] text-stone-700 text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
+            <span>次へ</span>
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <p class="hidden sm:block text-center text-[11px] text-stone-400 pt-1">
+          ショートカット: <kbd class="px-1.5 py-0.5 bg-[#fffefb] border border-[#dce6ea] rounded text-stone-600">Space</kbd> めくる /
+          <kbd class="px-1.5 py-0.5 bg-[#fffefb] border border-[#dce6ea] rounded text-stone-600">←</kbd> <kbd class="px-1.5 py-0.5 bg-[#fffefb] border border-[#dce6ea] rounded text-stone-600">→</kbd> 移動 /
+          <kbd class="px-1.5 py-0.5 bg-[#fffefb] border border-[#dce6ea] rounded text-stone-600">1</kbd> <kbd class="px-1.5 py-0.5 bg-[#fffefb] border border-[#dce6ea] rounded text-stone-600">2</kbd> <kbd class="px-1.5 py-0.5 bg-[#fffefb] border border-[#dce6ea] rounded text-stone-600">3</kbd> 理解度
+        </p>
+
+        <!-- Cozy Egg Nest Tray -->
+        <div id="egg-nest-card" class="bg-[#fcfaf4] border border-[#e3dacb] rounded-3xl px-4 py-3.5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-bold text-[#7a6048] inline-flex items-center gap-1.5">
+              <span>🥚</span>
+              <span>覚えたたまご</span>
+            </span>
+            <span id="egg-count-label" class="px-2 py-0.5 rounded-full bg-[#eef5f8] text-[#66503d] text-[11px] font-semibold tabular-nums">0個</span>
+          </div>
+          <div id="egg-nest" class="min-h-[34px] flex flex-wrap items-center gap-1 rounded-2xl bg-[#fffefb] border border-dashed border-[#dfd2c0] px-3 py-2">
+            <span class="text-xs text-stone-400">「覚えた (3)」を押すと、ここにたまごが増えます</span>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Manage View -->
-    <section id="manageView" class="stack-lg hidden">
-      <div class="panel panel-lg">
-        <div class="controls-row" style="margin-bottom: 14px;">
-          <h2 class="section-heading">デッキ管理</h2>
-          <div class="btn-group">
-            <button id="exportCsvBtn" type="button" class="btn-sm">CSV書き出し</button>
-            <button id="deleteDeckBtn" type="button" class="btn-sm danger">このデッキを削除</button>
+    <!-- MANAGE VIEW -->
+    <section id="view-manage" class="hidden animate-fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div class="flex flex-1 flex-wrap items-center gap-2">
+          <div class="relative flex-1 min-w-[180px]">
+            <i data-lucide="search" class="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="manage-search" type="search" placeholder="問題・解答・解説を検索..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-[#dce6ea] bg-[#fffefb] text-sm focus:outline-none focus:ring-2 focus:ring-[#b3977c]" />
           </div>
+          <select id="manage-deck-filter" class="bg-[#fffefb] border border-[#dce6ea] rounded-xl px-3 py-2 text-sm font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-[#b3977c]">
+            <option value="all">すべてのデッキ</option>
+          </select>
         </div>
-        <div class="form-grid">
-          <select id="manageDeckSelect" class="select-field"><option value="deck-db">データベース (6枚)</option><option value="deck-net">ネットワーク (16枚)</option><option value="deck-sec">セキュリティ (12枚)</option></select>
-          <form id="newDeckForm" style="display: flex; gap: 8px;">
-            <input id="newDeckNameInput" type="text" placeholder="新しいデッキ名..." class="input-field" required="">
-            <button type="submit" class="btn-dark">作成</button>
-          </form>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-manage-bulk" type="button" class="px-3.5 py-2 rounded-xl border border-[#dfd2c0] bg-[#faf5ee] hover:bg-[#f2e9dc] text-[#7a6048] text-sm font-semibold transition flex items-center justify-center gap-1.5 shrink-0">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            <span>テキスト一括登録</span>
+          </button>
+          <button id="btn-manage-add" type="button" class="px-4 py-2 rounded-xl bg-[#94775d] hover:bg-[#7f654e] text-white text-sm font-semibold transition flex items-center justify-center gap-1.5 shadow-sm shrink-0">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>新しいカード</span>
+          </button>
         </div>
       </div>
 
-      <div class="form-grid">
-        <form id="addCardForm" class="panel panel-lg">
-          <h2 class="section-heading" style="margin-bottom: 14px;">カードを1枚追加</h2>
-          <div class="field-wrap">
-            <label for="frontInput" class="field-label">表面（問題・単語）</label>
-            <input id="frontInput" type="text" placeholder="例: ubiquitous" class="input-field" required="">
-          </div>
-          <div class="field-wrap">
-            <label for="backInput" class="field-label">裏面（答え・意味）</label>
-            <input id="backInput" type="text" placeholder="例: 至るところにある、遍在する" class="input-field" required="">
-          </div>
-          <div class="field-wrap">
-            <label for="noteInput" class="field-label">メモ・例文（任意）</label>
-            <input id="noteInput" type="text" placeholder="例: Smartphones have become ubiquitous." class="input-field">
-          </div>
-          <button type="submit" class="btn-full">カードを追加</button>
-        </form>
-
-        <form id="bulkImportForm" class="panel panel-lg" style="display: flex; flex-direction: column; justify-content: space-between;">
-          <div>
-            <h2 class="section-heading" style="margin-bottom: 8px;">テキストから一括追加</h2>
-            <p style="margin: 0 0 10px; font-size: 12px; color: #64748b;">
-              「表面 | 英語 | 意味 | 分野」または「表面, 裏面, メモ」で貼り付けてください。4列目に分野名があると自動でデッキを作って振り分けます。
-            </p>
-            <textarea id="bulkInput" rows="6" placeholder="営業秘密 | Trade secret | 営業秘密 | 法務
-ephemeral, つかの間の" class="textarea-field"></textarea>
-          </div>
-          <button type="submit" class="btn-full dark" style="margin-top: 12px;">一括インポート</button>
-        </form>
+      <!-- Backup / Restore Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-[#fffefb] border border-[#dce6ea] rounded-2xl px-4 py-2.5 mb-4 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-stone-500 font-medium">登録カード数: <strong id="manage-total-count" class="text-stone-800 tabular-nums">0</strong>枚（画像つき: <strong id="manage-image-count" class="text-[#8c6e54] tabular-nums">0</strong>枚）</span>
+          <span id="storage-badge" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">自動保存</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-export-text" type="button" class="px-2.5 py-1.5 rounded-lg border border-[#dce6ea] hover:bg-[#f8f6f0] text-stone-600 font-medium transition inline-flex items-center gap-1">
+            <i data-lucide="file-output" class="w-3.5 h-3.5"></i>
+            テキスト書き出し
+          </button>
+          <button id="btn-export-json" type="button" class="px-2.5 py-1.5 rounded-lg border border-[#dce6ea] hover:bg-[#f8f6f0] text-stone-600 font-medium transition inline-flex items-center gap-1">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            JSON書き出し
+          </button>
+          <label class="px-2.5 py-1.5 rounded-lg border border-[#dce6ea] hover:bg-[#f8f6f0] text-stone-600 font-medium transition inline-flex items-center gap-1 cursor-pointer">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            JSON読み込み
+            <input id="input-import-json" type="file" accept="application/json,.json" class="hidden" />
+          </label>
+        </div>
       </div>
 
-      <div class="panel panel-lg">
-        <h2 class="section-heading">カード一覧 <span id="manageCardCount" style="font-size: 13px; font-weight: 500; color: #64748b;">(0枚)</span></h2>
-        <div id="cardList" class="card-list"></div>
+      <!-- Card List -->
+      <div id="manage-list" class="grid grid-cols-1 gap-3"></div>
+      <div id="manage-empty" class="hidden bg-[#fffefb] border border-dashed border-stone-300 rounded-2xl p-8 text-center text-sm text-stone-500">
+        該当するカードが見つかりませんでした。
       </div>
     </section>
   </main>
 
-  <!-- Toast -->
-  <div id="toast" class="toast"></div>
+  <!-- Create / Edit Card Modal -->
+  <div id="modal-card" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-900/50 backdrop-blur-xs">
+    <div class="bg-[#fffefb] w-full sm:max-w-xl sm:rounded-3xl rounded-t-3xl shadow-xl border border-[#dce6ea] max-h-[92vh] flex flex-col animate-fade-in">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-[#eae5db] shrink-0">
+        <h2 id="modal-card-title" class="font-bold text-base sm:text-lg text-stone-800">新しいカードを作成</h2>
+        <button id="btn-modal-close" type="button" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-[#eef4f6] transition" aria-label="閉じる">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
 
-  <!-- Quick Add Modal -->
-  <div id="quickAddModal" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <h3 class="modal-title">現在のデッキに単語を追加</h3>
-      <form id="quickAddForm">
-        <div class="field-wrap">
-          <label for="quickFrontInput" class="field-label">表面（単語・問題）</label>
-          <input id="quickFrontInput" type="text" placeholder="例: resilient" class="input-field" required="">
+      <form id="form-card" class="p-5 overflow-y-auto space-y-4 flex-1">
+        <div>
+          <label for="input-deck" class="block text-xs font-bold text-stone-600 mb-1">デッキ / カテゴリ</label>
+          <input id="input-deck" list="deck-suggestions" type="text" placeholder="例: 英語・理科・歴史・資格試験" required class="w-full px-3.5 py-2 rounded-xl border border-[#dce6ea] text-sm focus:outline-none focus:ring-2 focus:ring-[#b3977c]" />
+          <datalist id="deck-suggestions"></datalist>
         </div>
-        <div class="field-wrap">
-          <label for="quickBackInput" class="field-label">裏面（意味・答え）</label>
-          <input id="quickBackInput" type="text" placeholder="例: 回復力のある、しなやかな" class="input-field" required="">
+
+        <div>
+          <label for="input-question" class="block text-xs font-bold text-stone-600 mb-1">用語（表面に表示） <span class="text-rose-500">*</span></label>
+          <textarea id="input-question" rows="2" required placeholder="例: API / ROI / 光合成" class="w-full px-3.5 py-2 rounded-xl border border-[#dce6ea] text-sm focus:outline-none focus:ring-2 focus:ring-[#b3977c] resize-y"></textarea>
         </div>
-        <div class="field-wrap">
-          <label for="quickNoteInput" class="field-label">メモ・例文（任意）</label>
-          <input id="quickNoteInput" type="text" placeholder="例: She is very resilient." class="input-field">
+
+        <div>
+          <label for="input-origin" class="block text-xs font-bold text-stone-600 mb-1">元になった単語・フルスペル（任意）</label>
+          <input id="input-origin" type="text" placeholder="例: Application Programming Interface" class="w-full px-3.5 py-2 rounded-xl border border-[#dce6ea] text-sm focus:outline-none focus:ring-2 focus:ring-[#b3977c]" />
         </div>
-        <div class="modal-actions">
-          <button id="quickAddCancelBtn" type="button" class="btn-secondary">閉じる</button>
-          <button type="submit" class="btn-primary" style="padding: 8px 18px; border-radius: 10px;">追加する</button>
+
+        <div>
+          <label for="input-answer" class="block text-xs font-bold text-stone-600 mb-1">日本語訳・解答（裏面） <span class="text-rose-500">*</span></label>
+          <textarea id="input-answer" rows="2" required placeholder="例: アプリ同士をつなぐ窓口" class="w-full px-3.5 py-2 rounded-xl border border-[#dce6ea] text-sm focus:outline-none focus:ring-2 focus:ring-[#b3977c] resize-y"></textarea>
+        </div>
+
+        <div>
+          <label for="input-explanation" class="block text-xs font-bold text-stone-600 mb-1">かんたんな解説（任意）</label>
+          <textarea id="input-explanation" rows="3" placeholder="語源・補足・例文などを入力..." class="w-full px-3.5 py-2 rounded-xl border border-[#dce6ea] text-sm focus:outline-none focus:ring-2 focus:ring-[#b3977c] resize-y"></textarea>
+        </div>
+
+        <!-- Explanation Image Uploader -->
+        <div>
+          <label class="block text-xs font-bold text-stone-600 mb-1">解説画像（任意・ドラッグ＆ドロップ / 貼り付け対応）</label>
+          <div id="image-dropzone" class="border-2 border-dashed border-stone-300 rounded-2xl p-4 text-center transition hover:border-[#b3977c] bg-[#fcfaf4]">
+            <input id="input-image-file" type="file" accept="image/*" class="hidden" />
+
+            <div id="image-upload-prompt" class="space-y-2 py-2">
+              <div class="w-10 h-10 rounded-xl bg-[#fffefb] border border-[#dce6ea] text-[#8c6e54] flex items-center justify-center mx-auto shadow-xs">
+                <i data-lucide="image-plus" class="w-5 h-5"></i>
+              </div>
+              <p class="text-xs sm:text-sm font-medium text-stone-700">
+                画像ファイルをここにドロップ、または
+                <button id="btn-trigger-file" type="button" class="text-[#8c6e54] hover:underline font-semibold">ファイルを選択</button>
+              </p>
+              <p class="text-[11px] text-stone-400">PNG / JPG / WebP / GIF（保存容量節約のため自動リサイズ）<br />クリップボードから <kbd class="px-1 py-0.5 bg-[#fffefb] border border-[#dce6ea] rounded text-stone-500">Ctrl+V</kbd> / <kbd class="px-1 py-0.5 bg-[#fffefb] border border-[#dce6ea] rounded text-stone-500">⌘V</kbd> でも貼り付けできます</p>
+            </div>
+
+            <div id="image-preview-wrap" class="hidden space-y-2.5">
+              <div class="relative inline-block max-w-full rounded-xl overflow-hidden border border-[#dce6ea] bg-[#fffefb]">
+                <img id="image-preview" src="" alt="プレビュー" class="max-h-48 max-w-full object-contain block mx-auto" />
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 px-1">
+                <span id="image-meta-text" class="truncate max-w-[200px]"></span>
+                <div class="flex items-center gap-2">
+                  <button id="btn-replace-image" type="button" class="px-2.5 py-1 rounded-lg bg-[#fffefb] border border-[#dce6ea] hover:bg-[#f8f6f0] text-stone-700 font-medium transition">
+                    変更
+                  </button>
+                  <button id="btn-remove-image" type="button" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-600 font-medium transition">
+                    削除
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </form>
-    </div>
-  </div>
 
-  <!-- Confirm Modal -->
-  <div id="confirmModal" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <h3 id="confirmTitle" class="modal-title">確認</h3>
-      <p id="confirmMessage" class="modal-msg"></p>
-      <div class="modal-actions">
-        <button id="confirmCancelBtn" type="button" class="btn-secondary">キャンセル</button>
-        <button id="confirmOkBtn" type="button" class="btn-danger">実行する</button>
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-[#eae5db] shrink-0 bg-[#fcfaf4] sm:rounded-b-3xl">
+        <button id="btn-modal-cancel" type="button" class="px-4 py-2 rounded-xl border border-[#dce6ea] bg-[#fffefb] hover:bg-[#f8f6f0] text-stone-600 text-sm font-semibold transition">
+          キャンセル
+        </button>
+        <button id="btn-modal-save" type="submit" form="form-card" class="px-5 py-2 rounded-xl bg-[#94775d] hover:bg-[#7f654e] text-white text-sm font-semibold transition shadow-sm">
+          保存する
+        </button>
       </div>
     </div>
   </div>
 
-  <script id="embedded-state" type="application/json">{"version":3,"exportedAt":"2026-12-13T02:36:56.756Z","totalCorrect":0,"activeDeckId":"deck-db","dueOnly":true,"decks":[{"id":"deck-db","name":"データベース","cards":[{"id":"db-1","front":"外部スキーマ","back":"外部の図式(利用者から見た見え方)","note":"英語: External schema ｜ 分野: データベース","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"db-2","front":"概念スキーマ","back":"概念的な図式(業務の論理構造)","note":"英語: Conceptual schema ｜ 分野: データベース","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"db-3","front":"内部スキーマ","back":"内部の図式(記憶装置上の格納方法)","note":"英語: Internal schema ｜ 分野: データベース","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"db-4","front":"サブスキーマ","back":"下位の図式(外部スキーマの別名)","note":"英語: Sub-schema ｜ 分野: データベース","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"db-5","front":"論理データ独立性","back":"論理的なデータの独立性","note":"英語: Logical data independence ｜ 分野: データベース","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"db-6","front":"物理データ独立性","back":"物理的なデータの独立性","note":"英語: Physical data independence ｜ 分野: データベース","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0}]},{"id":"deck-net","name":"ネットワーク","cards":[{"id":"net-1","front":"プライベートIPアドレス","back":"私的なIPアドレス","note":"英語: Private IP address ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-2","front":"グローバルIPアドレス","back":"世界で一意のIPアドレス","note":"英語: Global IP address ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-3","front":"NAT","back":"ネットワークアドレス変換","note":"英語: Network Address Translation ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-4","front":"NAPT","back":"ネットワークアドレスポート変換","note":"英語: Network Address Port Translation ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-5","front":"CIDR","back":"クラスレス・ドメイン間ルーティング","note":"英語: Classless Inter-Domain Routing ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-6","front":"DHCP","back":"動的ホスト設定プロトコル","note":"英語: Dynamic Host Configuration Protocol ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-7","front":"DNS","back":"ドメインネームシステム","note":"英語: Domain Name System ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-8","front":"ネットワーク部","back":"どのネットワークかを示す部分","note":"英語: Network part ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-9","front":"ホスト部","back":"どの機器かを示す部分","note":"英語: Host part ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-10","front":"サブネットマスク","back":"サブネットの覆い(境目を示す数値)","note":"英語: Subnet mask ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-11","front":"ネットワークアドレス","back":"ネットワーク自体のアドレス","note":"英語: Network address ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-12","front":"ブロードキャストアドレス","back":"一斉送信のアドレス","note":"英語: Broadcast address ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-13","front":"SSID","back":"サービスセット識別子","note":"英語: Service Set Identifier ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-14","front":"PSK","back":"事前共有鍵","note":"英語: Pre-Shared Key ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-15","front":"WPA2-PSK","back":"Wi-Fi保護アクセス2・事前共有鍵","note":"英語: Wi-Fi Protected Access 2 - Pre-Shared Key ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"net-16","front":"WPA2-EAP","back":"拡張可能な認証プロトコル","note":"英語: Extensible Authentication Protocol ｜ 分野: ネットワーク","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0}]},{"id":"deck-sec","name":"セキュリティ","cards":[{"id":"sec-1","front":"機密性","back":"秘密を守ること","note":"英語: Confidentiality ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-2","front":"完全性","back":"正確で一貫していること","note":"英語: Integrity ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-3","front":"可用性","back":"使えること","note":"英語: Availability ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-4","front":"フォールスポジティブ(偽陽性)","back":"偽の陽性(正常を異常と誤判定)","note":"英語: False positive ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-5","front":"フォールスネガティブ(偽陰性)","back":"偽の陰性(異常を見逃す)","note":"英語: False negative ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-6","front":"WAF","back":"Webアプリケーションファイアウォール","note":"英語: Web Application Firewall ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-7","front":"ペイロード","back":"荷物(パケットのデータ部分)","note":"英語: Payload ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-8","front":"SQLインジェクション","back":"SQL文の注入","note":"英語: SQL injection ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-9","front":"TPM","back":"信頼できるプラットフォームのモジュール","note":"英語: Trusted Platform Module ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-10","front":"耐タンパ性","back":"改ざんへの耐性","note":"英語: Tamper resistance ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-11","front":"HSM","back":"ハードウェアセキュリティモジュール","note":"英語: Hardware Security Module ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0},{"id":"sec-12","front":"不正競争防止法","back":"不正な競争を防止する法律（営業秘密の保護など）","note":"英語: Unfair Competition Prevention Act ｜ 分野: セキュリティ","firstCorrectDate":null,"srsStep":0,"nextDueDate":null,"retryCount":0}]}]}</script>
+  <!-- Bulk Text Import Modal -->
+  <div id="modal-bulk" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-900/50 backdrop-blur-xs">
+    <div class="bg-[#fffefb] w-full sm:max-w-2xl sm:rounded-3xl rounded-t-3xl shadow-xl border border-[#dce6ea] max-h-[92vh] flex flex-col animate-fade-in">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-[#eae5db] shrink-0">
+        <div>
+          <h2 class="font-bold text-base sm:text-lg text-stone-800">テキストで一括登録</h2>
+          <p class="text-[11px] sm:text-xs text-stone-500 mt-0.5">表（表面）は<strong>用語のみ</strong>表示されます。画像は後からカード編集で手動登録できます。</p>
+        </div>
+        <button id="btn-bulk-close" type="button" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-[#eef4f6] transition" aria-label="閉じる">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <div class="bg-[#faf6ef] border border-[#e8decb] rounded-2xl p-3.5 text-xs text-[#4e3f32] space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold">1行に1枚、<code class="px-1.5 py-0.5 bg-[#fffefb] rounded border border-[#dfd2c0] font-mono">|</code>（パイプ）区切りで貼り付け</span>
+            <button id="btn-bulk-sample" type="button" class="px-2.5 py-1 rounded-lg bg-[#fffefb] hover:bg-indigo-100 border border-[#dfd2c0] text-[#7a6048] font-semibold transition">
+              サンプルを入力
+            </button>
+          </div>
+          <p class="font-mono text-[11px] bg-[#fffefb]/90 px-2.5 py-1.5 rounded-lg border border-[#e8decb] overflow-x-auto whitespace-nowrap">
+            用語|元になった単語|日本語訳|かんたんな解説|画像データ(空でOK)|カテゴリ
+          </p>
+          <p class="text-[11px] text-[#7a6048]/90">※ 後ろの列は省略・空欄でも登録できます。画像列は空欄（<code class="font-mono">||</code>）にして、必要なカードだけ後から編集で画像を追加するのがおすすめです。</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex-1 min-w-[180px]">
+            <label for="input-bulk-default-deck" class="block text-[11px] font-bold text-stone-600 mb-1">カテゴリが空欄のときの既定デッキ</label>
+            <input id="input-bulk-default-deck" list="deck-suggestions" type="text" placeholder="例: IT用語" class="w-full px-3 py-1.5 rounded-xl border border-[#dce6ea] text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#b3977c]" />
+          </div>
+          <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 pt-4 cursor-pointer select-none">
+            <input id="chk-bulk-skip-header" type="checkbox" checked class="rounded border-stone-300 text-[#8c6e54] focus:ring-[#b3977c]" />
+            <span>1行目が見出し行ならスキップ</span>
+          </label>
+        </div>
+
+        <div>
+          <label for="input-bulk-text" class="block text-xs font-bold text-stone-600 mb-1">登録するテキスト</label>
+          <textarea id="input-bulk-text" rows="7" placeholder="API|Application Programming Interface|アプリケーション・プログラミング・インターフェース|ソフト同士が機能やデータをやり取りする窓口||IT・開発&#10;KPI|Key Performance Indicator|重要業績評価指標|目標達成度を測る中間指標||ビジネス" class="w-full px-3.5 py-2.5 rounded-xl border border-[#dce6ea] text-xs sm:text-sm font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#b3977c] resize-y"></textarea>
+        </div>
+
+        <!-- Live Preview -->
+        <div id="bulk-preview-wrap" class="space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-stone-700">プレビュー</span>
+            <span id="bulk-preview-count" class="text-stone-500 font-medium">登録可能: <strong class="text-[#8c6e54]">0</strong>件</span>
+          </div>
+          <div id="bulk-preview-list" class="border border-[#dce6ea] rounded-xl overflow-hidden bg-[#f8f6f0] text-xs">
+            <div class="p-3 text-center text-stone-400">テキストを入力するとここにプレビューが表示されます</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 px-5 py-3.5 border-t border-[#eae5db] shrink-0 bg-[#fcfaf4] sm:rounded-b-3xl">
+        <span id="bulk-skip-info" class="text-[11px] text-stone-500"></span>
+        <div class="flex items-center gap-2">
+          <button id="btn-bulk-cancel" type="button" class="px-4 py-2 rounded-xl border border-[#dce6ea] bg-[#fffefb] hover:bg-[#f8f6f0] text-stone-600 text-sm font-semibold transition">
+            キャンセル
+          </button>
+          <button id="btn-bulk-submit" type="button" disabled class="px-5 py-2 rounded-xl bg-[#94775d] hover:bg-[#7f654e] disabled:opacity-40 disabled:pointer-events-none text-white text-sm font-semibold transition shadow-sm">
+            まとめて登録する
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div id="modal-lightbox" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/85 backdrop-blur-xs">
+    <button id="btn-lightbox-close" type="button" class="absolute top-4 right-4 p-2 rounded-full bg-[#fffefb]/15 hover:bg-[#fffefb]/25 text-white transition" aria-label="拡大画像を閉じる">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
+    <img id="lightbox-image" src="" alt="拡大解説画像" class="max-w-full max-h-[88vh] rounded-xl shadow-2xl object-contain" />
+  </div>
+
+  <!-- Confirm Delete Modal -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-xs">
+    <div class="bg-[#fffefb] rounded-2xl max-w-sm w-full p-5 shadow-xl border border-[#dce6ea] animate-fade-in">
+      <h3 class="font-bold text-stone-800 mb-1.5">カードを削除しますか？</h3>
+      <p id="confirm-message" class="text-sm text-stone-500 mb-5">この操作は取り消せません。</p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="btn-confirm-cancel" type="button" class="px-4 py-2 rounded-xl border border-[#dce6ea] hover:bg-[#f8f6f0] text-sm font-semibold text-stone-600 transition">キャンセル</button>
+        <button id="btn-confirm-ok" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-sm font-semibold text-white transition">削除する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile / Exam Switcher Modal -->
+  <div id="modal-profiles" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-900/50 backdrop-blur-xs">
+    <div class="bg-[#fffefb] w-full sm:max-w-md sm:rounded-3xl rounded-t-3xl shadow-xl border border-[#dce6ea] max-h-[88vh] flex flex-col animate-fade-in">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-[#eae5db] shrink-0">
+        <div>
+          <h2 class="font-bold text-base text-stone-800">試験・プロフィール切替</h2>
+          <p class="text-[11px] text-stone-500 mt-0.5">試験ごとにカード・画像・進捗を完全に分けて管理できます</p>
+        </div>
+        <button id="btn-profiles-close" type="button" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-[#eef4f6] transition" aria-label="閉じる">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <div id="profiles-list" class="space-y-2"></div>
+
+        <form id="form-new-profile" class="pt-3 border-t border-[#eae5db] space-y-2">
+          <label for="input-new-profile-name" class="block text-xs font-bold text-stone-600">新しい試験・プロフィールを追加</label>
+          <div class="flex items-center gap-2">
+            <input id="input-new-profile-name" type="text" required placeholder="例: TOEIC / 基本情報 / 資格試験" class="flex-1 min-w-0 px-3.5 py-2 rounded-xl border border-[#dce6ea] text-sm focus:outline-none focus:ring-2 focus:ring-[#b3977c]" />
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#94775d] hover:bg-[#7f654e] text-white text-sm font-semibold transition shrink-0 shadow-sm">
+              作成
+            </button>
+          </div>
+          <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-500 cursor-pointer select-none">
+            <input id="chk-new-profile-empty" type="checkbox" checked class="rounded border-stone-300 text-[#8c6e54] focus:ring-[#b3977c]" />
+            <span>空の状態でスタートする</span>
+          </label>
+        </form>
+
+        <div class="bg-[#f8f6f0] border border-[#dce6ea]/80 rounded-2xl p-3 text-[11px] text-stone-600 space-y-1.5">
+          <p class="font-semibold text-stone-700">専用URLで開くこともできます</p>
+          <p>GitHub Pagesで公開したURLの末尾に <code class="px-1 py-0.5 bg-[#fffefb] border border-[#dce6ea] rounded font-mono">?profile=試験名</code> を付けると、その試験プロフィールが自動で開きます。</p>
+          <button id="btn-copy-profile-url" type="button" class="mt-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fffefb] border border-[#dce6ea] hover:bg-[#eef4f6] text-[#7a6048] font-semibold transition">
+            <i data-lucide="link" class="w-3.5 h-3.5"></i>
+            <span>今の試験の専用URLをコピー</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 pointer-events-none w-[calc(100%-2rem)] max-w-sm"></div>
+
   <script>
-    (function () {
-      const STORAGE_KEY = 'anki_flashcards_srs_v3';
-      const SRS_DAYS = [1, 3, 7, 14, 28];
+    (() => {
+      const STORAGE_KEY = 'jp_flashcard_app_v1';
+      const PROFILES_KEY = 'jp_flashcard_profiles_v2';
+      const IDB_NAME = 'jp_flashcard_db_v1';
+      const IDB_STORE = 'state';
+      let idbInstance = null;
 
-      function getTodayStr() {
-        const d = new Date();
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
-      }
+      // Sample SVG diagram for immediate visual demonstration
+      const SAMPLE_DIAGRAM_SVG = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 280" width="560" height="280">
+          <rect width="560" height="280" rx="18" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+          <text x="280" y="34" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#1e293b">光合成のしくみ（葉緑体）</text>
+          <!-- Sun -->
+          <circle cx="84" cy="94" r="24" fill="#fbbf24"/>
+          <text x="84" y="138" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#b45309">光エネルギー</text>
+          <!-- Arrows in -->
+          <path d="M118 98 L195 126" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+          <polygon points="200,128 187,118 190,130" fill="#f59e0b"/>
+          <text x="84" y="182" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#0369a1">水 (H₂O)</text>
+          <path d="M126 178 L195 160" stroke="#0ea5e9" stroke-width="4" stroke-linecap="round"/>
+          <text x="84" y="226" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#475569">二酸化炭素 (CO₂)</text>
+          <path d="M148 220 L198 184" stroke="#64748b" stroke-width="4" stroke-linecap="round"/>
+          <!-- Leaf / Chloroplast -->
+          <rect x="204" y="96" width="152" height="112" rx="56" fill="#dcfce7" stroke="#22c55e" stroke-width="3"/>
+          <ellipse cx="280" cy="152" rx="52" ry="30" fill="#86efac" stroke="#16a34a" stroke-width="2"/>
+          <text x="280" y="157" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#14532d">葉緑体</text>
+          <!-- Arrows out -->
+          <path d="M362 128 L420 108" stroke="#10b981" stroke-width="4" stroke-linecap="round"/>
+          <text x="480" y="112" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#047857">酸素 (O₂)</text>
+          <path d="M362 176 L420 196" stroke="#6366f1" stroke-width="4" stroke-linecap="round"/>
+          <text x="480" y="194" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#4338ca">デンプン・ブドウ糖</text>
+          <text x="480" y="214" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#4f46e5">(養分)</text>
+        </svg>
+      `);
 
-      function addDays(dateStr, days) {
-        const parts = dateStr.split('-').map(Number);
-        const d = new Date(parts[0], parts[1] - 1, parts[2]);
-        d.setDate(d.getDate() + days);
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
-      }
-
-      function makeCard(id, front, back, note) {
-        return {
-          id,
-          front,
-          back,
-          note: note || '',
-          firstCorrectDate: null,
-          srsStep: 0,
-          nextDueDate: null,
-          retryCount: 0
-        };
-      }
-
-      const DEFAULT_DECKS = [
+      const DEFAULT_CARDS = [
         {
-          id: 'deck-db',
-          name: 'データベース',
-          cards: [
-            makeCard('db-1', '外部スキーマ', '外部の図式(利用者から見た見え方)', '英語: External schema ｜ 分野: データベース'),
-            makeCard('db-2', '概念スキーマ', '概念的な図式(業務の論理構造)', '英語: Conceptual schema ｜ 分野: データベース'),
-            makeCard('db-3', '内部スキーマ', '内部の図式(記憶装置上の格納方法)', '英語: Internal schema ｜ 分野: データベース'),
-            makeCard('db-4', 'サブスキーマ', '下位の図式(外部スキーマの別名)', '英語: Sub-schema ｜ 分野: データベース'),
-            makeCard('db-5', '論理データ独立性', '論理的なデータの独立性', '英語: Logical data independence ｜ 分野: データベース'),
-            makeCard('db-6', '物理データ独立性', '物理的なデータの独立性', '英語: Physical data independence ｜ 分野: データベース')
-          ]
+          id: 'sample-1',
+          deck: '理科・生物',
+          question: '光合成',
+          origin: 'photosynthesis',
+          answer: '光を使って養分と酸素をつくる働き',
+          explanation: '葉の細胞にある「葉緑体」の中で行われます。下の図のように、水と二酸化炭素を取り込み、酸素と養分（デンプンなど）を作り出します。',
+          image: SAMPLE_DIAGRAM_SVG,
+          imageName: 'photosynthesis_diagram.svg',
+          status: 'new',
+          updatedAt: Date.now()
         },
         {
-          id: 'deck-net',
-          name: 'ネットワーク',
-          cards: [
-            makeCard('net-1', 'プライベートIPアドレス', '私的なIPアドレス', '英語: Private IP address ｜ 分野: ネットワーク'),
-            makeCard('net-2', 'グローバルIPアドレス', '世界で一意のIPアドレス', '英語: Global IP address ｜ 分野: ネットワーク'),
-            makeCard('net-3', 'NAT', 'ネットワークアドレス変換', '英語: Network Address Translation ｜ 分野: ネットワーク'),
-            makeCard('net-4', 'NAPT', 'ネットワークアドレスポート変換', '英語: Network Address Port Translation ｜ 分野: ネットワーク'),
-            makeCard('net-5', 'CIDR', 'クラスレス・ドメイン間ルーティング', '英語: Classless Inter-Domain Routing ｜ 分野: ネットワーク'),
-            makeCard('net-6', 'DHCP', '動的ホスト設定プロトコル', '英語: Dynamic Host Configuration Protocol ｜ 分野: ネットワーク'),
-            makeCard('net-7', 'DNS', 'ドメインネームシステム', '英語: Domain Name System ｜ 分野: ネットワーク'),
-            makeCard('net-8', 'ネットワーク部', 'どのネットワークかを示す部分', '英語: Network part ｜ 分野: ネットワーク'),
-            makeCard('net-9', 'ホスト部', 'どの機器かを示す部分', '英語: Host part ｜ 分野: ネットワーク'),
-            makeCard('net-10', 'サブネットマスク', 'サブネットの覆い(境目を示す数値)', '英語: Subnet mask ｜ 分野: ネットワーク'),
-            makeCard('net-11', 'ネットワークアドレス', 'ネットワーク自体のアドレス', '英語: Network address ｜ 分野: ネットワーク'),
-            makeCard('net-12', 'ブロードキャストアドレス', '一斉送信のアドレス', '英語: Broadcast address ｜ 分野: ネットワーク'),
-            makeCard('net-13', 'SSID', 'サービスセット識別子', '英語: Service Set Identifier ｜ 分野: ネットワーク'),
-            makeCard('net-14', 'PSK', '事前共有鍵', '英語: Pre-Shared Key ｜ 分野: ネットワーク'),
-            makeCard('net-15', 'WPA2-PSK', 'Wi-Fi保護アクセス2・事前共有鍵', '英語: Wi-Fi Protected Access 2 - Pre-Shared Key ｜ 分野: ネットワーク'),
-            makeCard('net-16', 'WPA2-EAP', '拡張可能な認証プロトコル', '英語: Extensible Authentication Protocol ｜ 分野: ネットワーク')
-          ]
+          id: 'sample-2',
+          deck: 'IT・開発',
+          question: 'API',
+          origin: 'Application Programming Interface',
+          answer: 'ソフト同士をつなぐ窓口・仕組み',
+          explanation: '別のアプリやサービスの機能・データを呼び出すための規約。レストランの注文を運ぶウェイターのような役割です。',
+          image: null,
+          imageName: '',
+          status: 'learning',
+          updatedAt: Date.now() - 1000
         },
         {
-          id: 'deck-sec',
-          name: 'セキュリティ',
-          cards: [
-            makeCard('sec-1', '機密性', '秘密を守ること', '英語: Confidentiality ｜ 分野: セキュリティ'),
-            makeCard('sec-2', '完全性', '正確で一貫していること', '英語: Integrity ｜ 分野: セキュリティ'),
-            makeCard('sec-3', '可用性', '使えること', '英語: Availability ｜ 分野: セキュリティ'),
-            makeCard('sec-4', 'フォールスポジティブ(偽陽性)', '偽の陽性(正常を異常と誤判定)', '英語: False positive ｜ 分野: セキュリティ'),
-            makeCard('sec-5', 'フォールスネガティブ(偽陰性)', '偽の陰性(異常を見逃す)', '英語: False negative ｜ 分野: セキュリティ'),
-            makeCard('sec-6', 'WAF', 'Webアプリケーションファイアウォール', '英語: Web Application Firewall ｜ 分野: セキュリティ'),
-            makeCard('sec-7', 'ペイロード', '荷物(パケットのデータ部分)', '英語: Payload ｜ 分野: セキュリティ'),
-            makeCard('sec-8', 'SQLインジェクション', 'SQL文の注入', '英語: SQL injection ｜ 分野: セキュリティ'),
-            makeCard('sec-9', 'TPM', '信頼できるプラットフォームのモジュール', '英語: Trusted Platform Module ｜ 分野: セキュリティ'),
-            makeCard('sec-10', '耐タンパ性', '改ざんへの耐性', '英語: Tamper resistance ｜ 分野: セキュリティ'),
-            makeCard('sec-11', 'HSM', 'ハードウェアセキュリティモジュール', '英語: Hardware Security Module ｜ 分野: セキュリティ'),
-            makeCard('sec-12', '不正競争防止法', '不正な競争を防止する法律（営業秘密の保護など）', '英語: Unfair Competition Prevention Act ｜ 分野: セキュリティ')
-          ]
+          id: 'sample-3',
+          deck: '英単語',
+          question: 'persevere',
+          origin: 'per-（徹底的に）+ severe（厳しい）',
+          answer: '粘り強くやり抜く、忍耐する',
+          explanation: '困難があってもあきらめずに続けるニュアンス。例: She persevered until she passed the exam.',
+          image: null,
+          imageName: '',
+          status: 'new',
+          updatedAt: Date.now() - 2000
         }
       ];
 
-      let state = {
-        decks: [],
-        activeDeckId: '',
-        mode: 'study',
-        dueOnly: true,
-        sessionQueue: [],
-        currentIndex: 0,
-        isFlipped: false,
-        totalCorrect: 0,
-        justAddedHedgehog: false
-      };
+      // App State
+      let profiles = [];
+      let activeProfileId = '';
+      let cards = [];
+      let activeTab = 'study';
+      let studyDeckFilter = 'all';
+      let studyOrder = [];
+      let currentIndex = 0;
+      let isFlipped = false;
+      let isShuffled = false;
+      let manageDeckFilter = 'all';
+      let manageSearch = '';
+      let animateNewestEgg = false;
 
-      let confirmCallback = null;
+      // Editor State
+      let editingCardId = null;
+      let draftImageData = null;
+      let draftImageName = '';
+      let pendingDeleteId = null;
 
-      const tabStudy = document.getElementById('tabStudy');
-      const tabManage = document.getElementById('tabManage');
-      const studyView = document.getElementById('studyView');
-      const manageView = document.getElementById('manageView');
-      const hedgehogCount = document.getElementById('hedgehogCount');
-      const hedgehogGarden = document.getElementById('hedgehogGarden');
-      const exportHtmlBtn = document.getElementById('exportHtmlBtn');
-      const exportJsonBtn = document.getElementById('exportJsonBtn');
-      const importJsonBtn = document.getElementById('importJsonBtn');
-      const importJsonInput = document.getElementById('importJsonInput');
-      const deckSelect = document.getElementById('deckSelect');
-      const manageDeckSelect = document.getElementById('manageDeckSelect');
-      const quickAddBtn = document.getElementById('quickAddBtn');
-      const filterUnlearnedBtn = document.getElementById('filterUnlearnedBtn');
-      const shuffleBtn = document.getElementById('shuffleBtn');
-      const resetProgressBtn = document.getElementById('resetProgressBtn');
-      const progressLabel = document.getElementById('progressLabel');
-      const progressPercent = document.getElementById('progressPercent');
-      const progressBar = document.getElementById('progressBar');
-      const cardStage = document.getElementById('cardStage');
-      const emptyStage = document.getElementById('emptyStage');
-      const emptyIcon = document.getElementById('emptyIcon');
-      const emptyTitle = document.getElementById('emptyTitle');
-      const emptyDesc = document.getElementById('emptyDesc');
-      const showAllCardsBtn = document.getElementById('showAllCardsBtn');
-      const emptyGoManageBtn = document.getElementById('emptyGoManageBtn');
-      const flashcard = document.getElementById('flashcard');
-      const cardStatusBadgeFront = document.getElementById('cardStatusBadgeFront');
-      const cardCounterFront = document.getElementById('cardCounterFront');
-      const cardCounterBack = document.getElementById('cardCounterBack');
-      const cardFrontText = document.getElementById('cardFrontText');
-      const cardBackText = document.getElementById('cardBackText');
-      const cardNoteText = document.getElementById('cardNoteText');
-      const flipBtn = document.getElementById('flipBtn');
-      const answerActions = document.getElementById('answerActions');
-      const againBtn = document.getElementById('againBtn');
-      const knownBtn = document.getElementById('knownBtn');
-      const prevCardBtn = document.getElementById('prevCardBtn');
-      const nextCardBtn = document.getElementById('nextCardBtn');
-      const newDeckForm = document.getElementById('newDeckForm');
-      const newDeckNameInput = document.getElementById('newDeckNameInput');
-      const deleteDeckBtn = document.getElementById('deleteDeckBtn');
-      const exportCsvBtn = document.getElementById('exportCsvBtn');
-      const addCardForm = document.getElementById('addCardForm');
-      const frontInput = document.getElementById('frontInput');
-      const backInput = document.getElementById('backInput');
-      const noteInput = document.getElementById('noteInput');
-      const bulkImportForm = document.getElementById('bulkImportForm');
-      const bulkInput = document.getElementById('bulkInput');
-      const cardList = document.getElementById('cardList');
-      const manageCardCount = document.getElementById('manageCardCount');
-      const toastEl = document.getElementById('toast');
-      const quickAddModal = document.getElementById('quickAddModal');
-      const quickAddForm = document.getElementById('quickAddForm');
-      const quickFrontInput = document.getElementById('quickFrontInput');
-      const quickBackInput = document.getElementById('quickBackInput');
-      const quickNoteInput = document.getElementById('quickNoteInput');
-      const quickAddCancelBtn = document.getElementById('quickAddCancelBtn');
-      const confirmModal = document.getElementById('confirmModal');
-      const confirmTitle = document.getElementById('confirmTitle');
-      const confirmMessage = document.getElementById('confirmMessage');
-      const confirmCancelBtn = document.getElementById('confirmCancelBtn');
-      const confirmOkBtn = document.getElementById('confirmOkBtn');
+      // DOM Helpers
+      const $ = (id) => document.getElementById(id);
 
       function uid() {
-        return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+        return 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
       }
 
       function escapeHtml(str) {
-        return String(str)
+        return String(str ?? '')
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
@@ -1203,812 +697,1376 @@ ephemeral, つかの間の" class="textarea-field"></textarea>
           .replace(/'/g, '&#39;');
       }
 
-      function isCardDueToday(card, today) {
-        if (card.srsStep >= SRS_DAYS.length + 1) return false; // completed 28-day cycle
-        if (!card.nextDueDate) return true; // never answered correctly yet
-        return card.nextDueDate <= today;
+      function formatBytes(bytes) {
+        if (!bytes) return '';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
       }
 
-      function getActiveDeck() {
-        return state.decks.find(d => d.id === state.activeDeckId) || state.decks[0];
-      }
-
-      function rebuildSessionQueue() {
-        const deck = getActiveDeck();
-        if (!deck) {
-          state.sessionQueue = [];
-          return;
+      function estimateDataUrlBytes(dataUrl) {
+        if (!dataUrl) return 0;
+        const idx = dataUrl.indexOf(',');
+        if (idx === -1) return 0;
+        if (dataUrl.startsWith('data:image/svg+xml')) {
+          return decodeURIComponent(dataUrl.slice(idx + 1)).length;
         }
-        const today = getTodayStr();
-        const eligible = state.dueOnly
-          ? deck.cards.filter(c => isCardDueToday(c, today))
-          : deck.cards;
-        state.sessionQueue = eligible.map(c => c.id);
-        state.currentIndex = 0;
+        return Math.round((dataUrl.length - idx - 1) * 0.75);
       }
 
-      function getSessionCards() {
-        const deck = getActiveDeck();
-        if (!deck) return [];
-        const map = new Map(deck.cards.map(c => [c.id, c]));
-        // Keep queue clean of deleted cards
-        state.sessionQueue = state.sessionQueue.filter(id => map.has(id));
-        if (state.dueOnly) {
-          const today = getTodayStr();
-          // Also include any newly due cards not yet in queue
-          const inQueue = new Set(state.sessionQueue);
-          for (const c of deck.cards) {
-            if (!inQueue.has(c.id) && isCardDueToday(c, today)) {
-              state.sessionQueue.push(c.id);
-            }
+      function showToast(message, type = 'info') {
+        const container = $('toast-container');
+        const el = document.createElement('div');
+        const styles = {
+          info: 'bg-stone-800 text-white',
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white',
+          warning: 'bg-amber-600 text-white'
+        };
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium shadow-lg text-center animate-fade-in ${styles[type] || styles.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s';
+          setTimeout(() => el.remove(), 220);
+        }, 2800);
+      }
+
+      // Storage (IndexedDB primary for large images + localStorage fallback/migration)
+      function openIdb() {
+        return new Promise((resolve, reject) => {
+          if (idbInstance) {
+            resolve(idbInstance);
+            return;
           }
-        }
-        return state.sessionQueue.map(id => map.get(id)).filter(Boolean);
-      }
-
-      function hydrateFromPayload(parsed) {
-        state.decks = parsed.decks.map(d => ({
-          ...d,
-          cards: (d.cards || []).map(c => ({
-            firstCorrectDate: null,
-            srsStep: 0,
-            nextDueDate: null,
-            retryCount: 0,
-            ...c
-          }))
-        }));
-        state.activeDeckId = parsed.activeDeckId || state.decks[0].id;
-        state.totalCorrect = Number(parsed.totalCorrect) || 0;
-        state.dueOnly = typeof parsed.dueOnly === 'boolean' ? parsed.dueOnly : true;
-        rebuildSessionQueue();
-      }
-
-      function loadState() {
-        let embedded = null;
-        try {
-          const embEl = document.getElementById('embedded-state');
-          if (embEl && embEl.textContent.trim() && embEl.textContent.trim() !== 'null') {
-            const embParsed = JSON.parse(embEl.textContent);
-            if (embParsed && Array.isArray(embParsed.decks) && embParsed.decks.length > 0) {
-              embedded = embParsed;
-            }
+          if (!('indexedDB' in window)) {
+            reject(new Error('IndexedDB unavailable'));
+            return;
           }
-        } catch (e) {}
-
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed.decks) && parsed.decks.length > 0) {
-              if (embedded && embedded.exportedAt && (!parsed.savedAt || embedded.exportedAt > parsed.savedAt)) {
-                hydrateFromPayload(embedded);
-                return;
+          try {
+            const req = indexedDB.open(IDB_NAME, 1);
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains(IDB_STORE)) {
+                db.createObjectStore(IDB_STORE);
               }
-              hydrateFromPayload(parsed);
-              return;
-            }
+            };
+            req.onsuccess = () => {
+              idbInstance = req.result;
+              resolve(idbInstance);
+            };
+            req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
+          } catch (err) {
+            reject(err);
           }
-        } catch (e) {}
+        });
+      }
 
-        if (embedded) {
-          hydrateFromPayload(embedded);
+      function idbGet(key) {
+        return openIdb().then(db => new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const store = tx.objectStore(IDB_STORE);
+          const req = store.get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        }));
+      }
+
+      function idbPut(key, value) {
+        return openIdb().then(db => new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          const store = tx.objectStore(IDB_STORE);
+          const req = store.put(value, key);
+          req.onsuccess = () => resolve(true);
+          req.onerror = () => reject(req.error);
+        }));
+      }
+
+      function updateStorageBadge(label) {
+        const el = $('storage-badge');
+        if (el) el.textContent = label;
+      }
+
+      function getActiveProfile() {
+        return profiles.find(p => p.id === activeProfileId) || profiles[0];
+      }
+
+      function syncActiveProfileHeader() {
+        const p = getActiveProfile();
+        const labelEl = $('active-profile-label');
+        if (labelEl && p) labelEl.textContent = p.name;
+      }
+
+      function applyUrlProfileParam() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const requested = (params.get('profile') || params.get('exam') || '').trim();
+          if (!requested) return;
+          let found = profiles.find(p => p.name.toLowerCase() === requested.toLowerCase() || p.id === requested);
+          if (!found) {
+            found = {
+              id: 'prof-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+              name: requested,
+              cards: [],
+              createdAt: Date.now()
+            };
+            profiles.push(found);
+          }
+          activeProfileId = found.id;
+        } catch (_) {
+          // Ignore invalid URL contexts
+        }
+      }
+
+      async function loadCards() {
+        let loaded = false;
+
+        // 1. Try v2 multi-profile data from IndexedDB
+        try {
+          const data = await idbGet('profiles_v2');
+          if (data && Array.isArray(data.profiles) && data.profiles.length > 0) {
+            profiles = data.profiles;
+            activeProfileId = data.activeProfileId || profiles[0].id;
+            updateStorageBadge('ブラウザ自動保存（大容量）');
+            loaded = true;
+          }
+        } catch (err) {
+          console.warn('IndexedDB v2 load skipped:', err);
+        }
+
+        // 2. Try v2 multi-profile data from localStorage
+        if (!loaded) {
+          try {
+            const rawV2 = localStorage.getItem(PROFILES_KEY);
+            if (rawV2) {
+              const data = JSON.parse(rawV2);
+              if (data && Array.isArray(data.profiles) && data.profiles.length > 0) {
+                profiles = data.profiles;
+                activeProfileId = data.activeProfileId || profiles[0].id;
+                updateStorageBadge('ブラウザ自動保存');
+                loaded = true;
+              }
+            }
+          } catch (err) {
+            console.warn('localStorage v2 load failed:', err);
+          }
+        }
+
+        // 3. Migrate legacy v1 single-list cards into the first profile
+        if (!loaded) {
+          let legacyCards = null;
+          try {
+            const storedLegacy = await idbGet('cards');
+            if (Array.isArray(storedLegacy)) legacyCards = storedLegacy;
+          } catch (_) {}
+          if (!legacyCards) {
+            try {
+              const rawLegacy = localStorage.getItem(STORAGE_KEY);
+              if (rawLegacy) {
+                const parsed = JSON.parse(rawLegacy);
+                if (Array.isArray(parsed)) legacyCards = parsed;
+              }
+            } catch (_) {}
+          }
+          profiles = [{
+            id: 'prof-default',
+            name: 'マイ試験',
+            cards: legacyCards || DEFAULT_CARDS.map(c => ({ ...c })),
+            createdAt: Date.now()
+          }];
+          activeProfileId = profiles[0].id;
+          updateStorageBadge('ブラウザ自動保存（大容量）');
+        }
+
+        applyUrlProfileParam();
+        const active = getActiveProfile();
+        activeProfileId = active.id;
+        cards = active.cards || [];
+        active.cards = cards;
+        syncActiveProfileHeader();
+      }
+
+      function saveCards() {
+        const active = getActiveProfile();
+        if (active) active.cards = cards;
+
+        const payload = { profiles, activeProfileId };
+        idbPut('profiles_v2', payload)
+          .then(() => updateStorageBadge('ブラウザ自動保存（大容量）'))
+          .catch(() => {
+            try {
+              localStorage.setItem(PROFILES_KEY, JSON.stringify(payload));
+              updateStorageBadge('ブラウザ自動保存');
+            } catch (err) {
+              console.warn('Storage save failed:', err);
+              showToast('保存容量がいっぱいです。JSON書き出しでバックアップしてください。', 'warning');
+            }
+          });
+        try {
+          localStorage.setItem(PROFILES_KEY, JSON.stringify(payload));
+        } catch (_) {
+          // Ignore quota error here since IndexedDB holds the full dataset
+        }
+        return true;
+      }
+
+      // Decks & Filtering
+      function getDecks() {
+        return [...new Set(cards.map(c => (c.deck || '未分類').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
+      }
+
+      function syncDeckSelectors() {
+        const decks = getDecks();
+        const studySel = $('study-deck-filter');
+        const manageSel = $('manage-deck-filter');
+        const datalist = $('deck-suggestions');
+
+        const buildOpts = (current) => {
+          const opts = ['<option value="all">すべてのデッキ</option>'];
+          decks.forEach(d => {
+            opts.push(`<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`);
+          });
+          return { html: opts.join(''), valid: current === 'all' || decks.includes(current) };
+        };
+
+        const s = buildOpts(studyDeckFilter);
+        studySel.innerHTML = s.html;
+        studyDeckFilter = s.valid ? studyDeckFilter : 'all';
+        studySel.value = studyDeckFilter;
+
+        const m = buildOpts(manageDeckFilter);
+        manageSel.innerHTML = m.html;
+        manageDeckFilter = m.valid ? manageDeckFilter : 'all';
+        manageSel.value = manageDeckFilter;
+
+        datalist.innerHTML = decks.map(d => `<option value="${escapeHtml(d)}"></option>`).join('');
+      }
+
+      function getFilteredStudyCards() {
+        if (studyDeckFilter === 'all') return [...cards];
+        return cards.filter(c => (c.deck || '未分類') === studyDeckFilter);
+      }
+
+      function rebuildStudyOrder(keepCurrentId = null) {
+        const filtered = getFilteredStudyCards();
+        let ids = filtered.map(c => c.id);
+        if (isShuffled) {
+          for (let i = ids.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [ids[i], ids[j]] = [ids[j], ids[i]];
+          }
+        }
+        studyOrder = ids;
+        if (keepCurrentId && studyOrder.includes(keepCurrentId)) {
+          currentIndex = studyOrder.indexOf(keepCurrentId);
+        } else {
+          currentIndex = 0;
+        }
+      }
+
+      function getStatusMeta(status) {
+        if (status === 'mastered') {
+          return { label: '覚えた', cls: 'bg-emerald-50 text-emerald-700' };
+        }
+        if (status === 'learning') {
+          return { label: '学習中', cls: 'bg-amber-50 text-amber-700' };
+        }
+        return { label: '未学習', cls: 'bg-[#eef4f6] text-stone-600' };
+      }
+
+      function renderEggNest(masteredCount) {
+        const label = $('egg-count-label');
+        const nest = $('egg-nest');
+        if (!label || !nest) return;
+        label.textContent = `${masteredCount}個`;
+
+        if (masteredCount <= 0) {
+          nest.innerHTML = '<span class="text-xs text-stone-400">「覚えた (3)」を押すと、ここにたまごが増えます</span>';
+          animateNewestEgg = false;
           return;
         }
 
-        state.decks = JSON.parse(JSON.stringify(DEFAULT_DECKS));
-        state.activeDeckId = state.decks[0].id;
-        state.totalCorrect = 0;
-        try {
-          const prevRaw = localStorage.getItem('anki_flashcards_srs_v2');
-          if (prevRaw) {
-            const prevParsed = JSON.parse(prevRaw);
-            if (prevParsed && typeof prevParsed.totalCorrect === 'number') {
-              state.totalCorrect = prevParsed.totalCorrect;
-            }
-          }
-        } catch (e) {}
-        rebuildSessionQueue();
-      }
-
-      function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            savedAt: new Date().toISOString(),
-            decks: state.decks,
-            activeDeckId: state.activeDeckId,
-            totalCorrect: state.totalCorrect,
-            dueOnly: state.dueOnly
-          }));
-        } catch (e) {
-          // Ignore storage errors
-        }
-      }
-
-      let toastTimer = null;
-      function showToast(msg) {
-        toastEl.textContent = msg;
-        toastEl.classList.add('show');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => {
-          toastEl.classList.remove('show');
-        }, 2300);
-      }
-
-      function openConfirm(title, message, onConfirm) {
-        confirmTitle.textContent = title;
-        confirmMessage.textContent = message;
-        confirmCallback = onConfirm;
-        confirmModal.classList.remove('hidden');
-      }
-
-      function closeConfirm() {
-        confirmModal.classList.add('hidden');
-        confirmCallback = null;
-      }
-
-      function renderHedgehogs() {
-        hedgehogCount.textContent = `累計正解: ${state.totalCorrect} 枚`;
-        if (state.totalCorrect <= 0) {
-          hedgehogGarden.innerHTML = '<span class="hedgehog-empty">正解するとここに 🦔 が並びます！</span>';
-          return;
-        }
+        const MAX_RENDER = 60;
+        const visibleCount = Math.min(masteredCount, MAX_RENDER);
         let html = '';
-        for (let i = 0; i < state.totalCorrect; i++) {
-          const isLast = state.justAddedHedgehog && i === state.totalCorrect - 1;
-          html += isLast ? '<span class="hedgehog-new">🦔</span>' : '<span>🦔</span>';
+        for (let i = 0; i < visibleCount; i++) {
+          const isNewest = animateNewestEgg && i === visibleCount - 1;
+          html += `<span class="egg-item${isNewest ? ' egg-pop' : ''}" aria-hidden="true">🥚</span>`;
         }
-        hedgehogGarden.innerHTML = html;
-        state.justAddedHedgehog = false;
-        hedgehogGarden.scrollTop = hedgehogGarden.scrollHeight;
-      }
-
-      function renderDeckSelects() {
-        const optionsHtml = state.decks
-          .map(d => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)} (${d.cards.length}枚)</option>`)
-          .join('');
-        deckSelect.innerHTML = optionsHtml;
-        manageDeckSelect.innerHTML = optionsHtml;
-        deckSelect.value = state.activeDeckId;
-        manageDeckSelect.value = state.activeDeckId;
-      }
-
-      function getCardStageLabel(card) {
-        if (card.retryCount > 0) return { text: `やり直し (${card.retryCount}回目)`, cls: 'badge-retry' };
-        if (card.srsStep === 0) return { text: '新規', cls: 'badge-new' };
-        if (card.srsStep >= SRS_DAYS.length + 1) return { text: '28日完了', cls: 'badge-known' };
-        const dayMark = SRS_DAYS[card.srsStep - 1];
-        return { text: `復習 (+${dayMark}日)`, cls: 'badge-review' };
-      }
-
-      function renderStudy() {
-        renderHedgehogs();
-        const deck = getActiveDeck();
-        const today = getTodayStr();
-        const total = deck ? deck.cards.length : 0;
-        const doneTodayCount = deck ? deck.cards.filter(c => !isCardDueToday(c, today)).length : 0;
-        const pct = total > 0 ? Math.round((doneTodayCount / total) * 100) : 0;
-
-        const cards = getSessionCards();
-        progressLabel.textContent = state.dueOnly
-          ? `今日の残り ${cards.length} 枚（定着進行中 ${doneTodayCount} / ${total}）`
-          : `全カード表示中（${total} 枚）`;
-        progressPercent.textContent = `${pct}%`;
-        progressBar.style.width = `${pct}%`;
-
-        if (state.dueOnly) {
-          filterUnlearnedBtn.textContent = '今日の復習のみ';
-          filterUnlearnedBtn.classList.add('active-filter');
-        } else {
-          filterUnlearnedBtn.textContent = '全カード練習';
-          filterUnlearnedBtn.classList.remove('active-filter');
+        if (masteredCount > MAX_RENDER) {
+          html += `<span class="ml-1 px-2 py-0.5 rounded-full bg-[#faf5ee] border border-[#dfd2c0] text-[#7a6048] text-[11px] font-bold tabular-nums">+${masteredCount - MAX_RENDER}</span>`;
         }
+        nest.innerHTML = html;
+        animateNewestEgg = false;
+      }
 
-        if (cards.length === 0) {
-          cardStage.classList.add('hidden');
-          emptyStage.classList.remove('hidden');
-          if (total === 0) {
-            emptyIcon.textContent = '+';
-            emptyIcon.className = 'empty-icon plus';
-            emptyTitle.textContent = 'このデッキにはまだカードがありません';
-            emptyDesc.textContent = '「＋ 単語を追加」や「カード管理」から単語を追加して学習を始めましょう。';
-            showAllCardsBtn.classList.add('hidden');
-          } else {
-            emptyIcon.textContent = '🦔';
-            emptyIcon.className = 'empty-icon';
-            emptyTitle.textContent = '今日の復習はすべて完了しました！';
-            emptyDesc.textContent = '初回正解から 1・3・7・14・28日後に自動で再登場します。明日以降も続きから再開できます。';
-            showAllCardsBtn.classList.remove('hidden');
-          }
+      // Render Study View
+      function renderStudyView() {
+        syncDeckSelectors();
+        const filtered = getFilteredStudyCards();
+
+        // Sync studyOrder with filtered cards
+        const filteredIds = new Set(filtered.map(c => c.id));
+        studyOrder = studyOrder.filter(id => filteredIds.has(id));
+        filtered.forEach(c => {
+          if (!studyOrder.includes(c.id)) studyOrder.push(c.id);
+        });
+
+        const mastered = filtered.filter(c => c.status === 'mastered').length;
+        const learning = filtered.filter(c => c.status === 'learning').length;
+        const newCount = filtered.length - mastered - learning;
+
+        $('stat-mastered').textContent = mastered;
+        $('stat-learning').textContent = learning;
+        $('stat-new').textContent = newCount;
+        renderEggNest(mastered);
+
+        if (studyOrder.length === 0) {
+          $('study-counter').textContent = '0 / 0';
+          $('study-progress-bar').style.width = '0%';
+          $('study-empty').classList.remove('hidden');
+          $('study-card-area').classList.add('hidden');
+          refreshIcons();
           return;
         }
 
-        cardStage.classList.remove('hidden');
-        emptyStage.classList.add('hidden');
+        $('study-empty').classList.add('hidden');
+        $('study-card-area').classList.remove('hidden');
 
-        if (state.currentIndex >= cards.length) state.currentIndex = 0;
-        if (state.currentIndex < 0) state.currentIndex = cards.length - 1;
+        if (currentIndex >= studyOrder.length) currentIndex = studyOrder.length - 1;
+        if (currentIndex < 0) currentIndex = 0;
 
-        const card = cards[state.currentIndex];
-        const counterText = `${state.currentIndex + 1} / ${cards.length}`;
-        cardCounterFront.textContent = counterText;
-        cardCounterBack.textContent = counterText;
-        cardFrontText.textContent = card.front;
-        cardBackText.textContent = card.back;
+        const currentCard = cards.find(c => c.id === studyOrder[currentIndex]);
+        if (!currentCard) return;
 
-        if (card.note && card.note.trim()) {
-          cardNoteText.textContent = card.note;
-          cardNoteText.classList.remove('hidden');
+        $('study-counter').textContent = `${currentIndex + 1} / ${studyOrder.length}`;
+        const pct = Math.round(((currentIndex + 1) / studyOrder.length) * 100);
+        $('study-progress-bar').style.width = pct + '%';
+
+        // Front
+        $('front-deck-badge').textContent = currentCard.deck || '未分類';
+        const st = getStatusMeta(currentCard.status);
+        const stEl = $('front-status-badge');
+        stEl.textContent = st.label;
+        stEl.className = `px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${st.cls}`;
+        $('front-question').textContent = currentCard.question;
+
+        if (currentCard.image) {
+          $('front-has-image').classList.remove('hidden');
         } else {
-          cardNoteText.textContent = '';
-          cardNoteText.classList.add('hidden');
+          $('front-has-image').classList.add('hidden');
         }
 
-        const labelInfo = getCardStageLabel(card);
-        cardStatusBadgeFront.textContent = labelInfo.text;
-        cardStatusBadgeFront.className = `badge ${labelInfo.cls}`;
-
-        if (state.isFlipped) {
-          flashcard.classList.add('is-flipped');
-          flipBtn.classList.add('hidden');
-          answerActions.classList.remove('hidden');
+        // Back
+        const originText = (currentCard.origin || '').trim();
+        if (originText) {
+          $('back-origin').textContent = originText;
+          $('back-origin-wrap').classList.remove('hidden');
         } else {
-          flashcard.classList.remove('is-flipped');
-          flipBtn.classList.remove('hidden');
-          answerActions.classList.add('hidden');
+          $('back-origin').textContent = '';
+          $('back-origin-wrap').classList.add('hidden');
         }
+        $('back-answer').textContent = currentCard.answer;
+        const expText = (currentCard.explanation || '').trim();
+        if (expText) {
+          $('back-explanation').textContent = expText;
+          $('back-explanation').classList.remove('italic', 'text-stone-400');
+        } else {
+          $('back-explanation').textContent = '解説メモはありません';
+          $('back-explanation').classList.add('italic', 'text-stone-400');
+        }
+
+        if (currentCard.image) {
+          $('back-image').src = currentCard.image;
+          $('back-image-wrap').classList.remove('hidden');
+        } else {
+          $('back-image').src = '';
+          $('back-image-wrap').classList.add('hidden');
+        }
+
+        // Flip state
+        const flipper = $('card-flipper');
+        if (isFlipped) {
+          flipper.classList.add('is-flipped');
+          $('btn-flip-label').textContent = '問題を見る';
+          $('rating-hint').textContent = 'このカードの理解度を選んで次へ進みます';
+        } else {
+          flipper.classList.remove('is-flipped');
+          $('btn-flip-label').textContent = '解答を見る';
+          $('rating-hint').textContent = 'カードをめくって理解度をチェック';
+        }
+
+        // Rate buttons active state
+        document.querySelectorAll('.rate-btn').forEach(btn => {
+          btn.disabled = !isFlipped;
+        });
+
+        // Shuffle toggle visual
+        const shuffleBtn = $('btn-study-shuffle');
+        if (isShuffled) {
+          shuffleBtn.classList.add('bg-[#faf5ee]', 'border-[#cbb79e]', 'text-[#7a6048]');
+          shuffleBtn.classList.remove('bg-[#fffefb]', 'border-[#dce6ea]', 'text-stone-600');
+        } else {
+          shuffleBtn.classList.remove('bg-[#eef5f8]', 'border-[#cbb79e]', 'text-[#7a6048]');
+          shuffleBtn.classList.add('bg-[#fffefb]', 'border-[#dce6ea]', 'text-stone-600');
+        }
+
+        refreshIcons();
       }
 
-      function formatSrsSchedule(card, today) {
-        if (card.srsStep >= SRS_DAYS.length + 1) return '全スケジュール完了 (28日達成)';
-        if (!card.nextDueDate) return '次回: 今日（未正解）';
-        if (card.nextDueDate <= today) return `次回: 今日 (${card.nextDueDate})`;
-        return `次回: ${card.nextDueDate} (初回正解: ${card.firstCorrectDate})`;
-      }
+      // Render Manage View
+      function renderManageView() {
+        syncDeckSelectors();
+        const q = manageSearch.trim().toLowerCase();
+        const filtered = cards.filter(c => {
+          if (manageDeckFilter !== 'all' && (c.deck || '未分類') !== manageDeckFilter) return false;
+          if (!q) return true;
+          return (
+            (c.question || '').toLowerCase().includes(q) ||
+            (c.origin || '').toLowerCase().includes(q) ||
+            (c.answer || '').toLowerCase().includes(q) ||
+            (c.explanation || '').toLowerCase().includes(q) ||
+            (c.deck || '').toLowerCase().includes(q)
+          );
+        });
 
-      function renderManage() {
-        const deck = getActiveDeck();
-        const cards = deck ? deck.cards : [];
-        const today = getTodayStr();
-        manageCardCount.textContent = `(${cards.length}枚)`;
+        $('manage-total-count').textContent = cards.length;
+        $('manage-image-count').textContent = cards.filter(c => Boolean(c.image)).length;
 
-        if (cards.length === 0) {
-          cardList.innerHTML = '<p style="padding: 24px 0; text-align: center; font-size: 14px; color: #94a3b8;">カードがまだありません。上のフォームから追加してください。</p>';
+        const list = $('manage-list');
+        if (filtered.length === 0) {
+          list.innerHTML = '';
+          $('manage-empty').classList.remove('hidden');
+          refreshIcons();
           return;
         }
+        $('manage-empty').classList.add('hidden');
 
-        cardList.innerHTML = cards.map((card, idx) => {
-          const labelInfo = getCardStageLabel(card);
+        list.innerHTML = filtered.map(c => {
+          const st = getStatusMeta(c.status);
+          const thumb = c.image
+            ? `<button type="button" data-action="zoom" data-id="${escapeHtml(c.id)}" class="shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-[#dce6ea] bg-[#f8f6f0] hover:opacity-90 transition" title="画像を拡大表示">
+                 <img src="${escapeHtml(c.image)}" alt="解説画像サムネイル" class="w-full h-full object-cover" />
+               </button>`
+            : `<div class="shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-xl border border-dashed border-[#dce6ea] bg-[#f8f6f0] flex flex-col items-center justify-center text-stone-300 text-[10px] gap-1">
+                 <i data-lucide="image-off" class="w-4 h-4"></i>
+                 <span>画像なし</span>
+               </div>`;
+
           return `
-            <div class="card-row">
-              <div class="card-row-main">
-                <div class="card-row-head">
-                  <span class="card-row-num">#${idx + 1}</span>
-                  <span class="card-row-front">${escapeHtml(card.front)}</span>
-                  <span class="badge ${labelInfo.cls}">${labelInfo.text}</span>
+            <article class="bg-[#fffefb] border border-[#dce6ea] rounded-2xl p-3.5 sm:p-4 shadow-xs hover:shadow-sm transition flex items-start gap-3 sm:gap-4">
+              ${thumb}
+              <div class="flex-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  <span class="px-2 py-0.5 rounded-full bg-[#eef5f8] text-[#7a6048] text-[11px] font-semibold">${escapeHtml(c.deck || '未分類')}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${st.cls}">${st.label}</span>
+                  ${c.image ? '<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[11px] font-medium"><i data-lucide="image" class="w-3 h-3"></i>解説画像</span>' : ''}
                 </div>
-                <p class="card-row-back">${escapeHtml(card.back)}</p>
-                ${card.note ? `<p class="card-row-note">${escapeHtml(card.note)}</p>` : ''}
-                <p class="srs-meta" style="margin: 4px 0 0;">${escapeHtml(formatSrsSchedule(card, today))}</p>
+                <h3 class="font-bold text-sm sm:text-base text-stone-800 line-clamp-2 break-words">${escapeHtml(c.question)}${c.origin ? ` <span class="font-normal text-xs text-stone-400">(${escapeHtml(c.origin)})</span>` : ''}</h3>
+                <p class="text-xs sm:text-sm text-stone-600 mt-0.5 line-clamp-1 break-words">${escapeHtml(c.answer)}</p>
+                ${c.explanation ? `<p class="text-xs text-stone-400 mt-1 line-clamp-1 break-words">${escapeHtml(c.explanation)}</p>` : ''}
               </div>
-              <div class="btn-group" style="flex-shrink: 0;">
-                <button type="button" data-action="reset-card" data-id="${escapeHtml(card.id)}" class="btn-sm">
-                  最初から
+              <div class="flex flex-col sm:flex-row items-center gap-1 shrink-0">
+                <button type="button" data-action="study" data-id="${escapeHtml(c.id)}" class="p-2 rounded-lg text-stone-500 hover:text-[#8c6e54] hover:bg-[#eef5f8] transition" title="このカードから学習">
+                  <i data-lucide="play" class="w-4 h-4"></i>
                 </button>
-                <button type="button" data-action="delete-card" data-id="${escapeHtml(card.id)}" class="btn-sm danger">
-                  削除
+                <button type="button" data-action="edit" data-id="${escapeHtml(c.id)}" class="p-2 rounded-lg text-stone-500 hover:text-[#8c6e54] hover:bg-[#eef5f8] transition" title="編集">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-action="delete" data-id="${escapeHtml(c.id)}" class="p-2 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition" title="削除">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
                 </button>
               </div>
-            </div>
+            </article>
           `;
         }).join('');
+
+        refreshIcons();
       }
 
       function render() {
-        renderDeckSelects();
-        if (state.mode === 'study') {
-          studyView.classList.remove('hidden');
-          manageView.classList.add('hidden');
-          tabStudy.classList.add('active');
-          tabManage.classList.remove('active');
-          renderStudy();
+        syncActiveProfileHeader();
+        if (activeTab === 'study') {
+          $('view-study').classList.remove('hidden');
+          $('view-manage').classList.add('hidden');
+          $('tab-study').className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-[#fffefb] text-[#7a6048] shadow-sm';
+          $('tab-manage').className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 text-stone-600 hover:text-stone-900';
+          renderStudyView();
         } else {
-          studyView.classList.add('hidden');
-          manageView.classList.remove('hidden');
-          tabManage.classList.add('active');
-          tabStudy.classList.remove('active');
-          renderManage();
+          $('view-study').classList.add('hidden');
+          $('view-manage').classList.remove('hidden');
+          $('tab-manage').className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-[#fffefb] text-[#7a6048] shadow-sm';
+          $('tab-study').className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 text-stone-600 hover:text-stone-900';
+          renderManageView();
         }
       }
 
-      function flipCard() {
-        const cards = getSessionCards();
-        if (cards.length === 0) return;
-        state.isFlipped = !state.isFlipped;
-        renderStudy();
+      function refreshIcons() {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
       }
 
-      function markCard(isCorrect) {
-        const deck = getActiveDeck();
-        const cards = getSessionCards();
-        if (!deck || cards.length === 0) return;
+      // Study Actions
+      function toggleFlip(force) {
+        if (studyOrder.length === 0) return;
+        isFlipped = typeof force === 'boolean' ? force : !isFlipped;
+        renderStudyView();
+      }
 
-        const target = cards[state.currentIndex];
-        const today = getTodayStr();
-        state.isFlipped = false;
+      function goCard(delta) {
+        if (studyOrder.length === 0) return;
+        currentIndex = (currentIndex + delta + studyOrder.length) % studyOrder.length;
+        isFlipped = false;
+        renderStudyView();
+      }
 
-        if (isCorrect) {
-          // Increment total hedgehogs
-          state.totalCorrect += 1;
-          state.justAddedHedgehog = true;
-          target.retryCount = 0;
+      function rateCurrentCard(rate) {
+        if (!isFlipped || studyOrder.length === 0) return;
+        const card = cards.find(c => c.id === studyOrder[currentIndex]);
+        if (!card) return;
 
-          if (!target.firstCorrectDate) {
-            target.firstCorrectDate = today;
+        if (rate === 'again') {
+          card.status = 'learning';
+          showToast('もう一度リストに入れました', 'info');
+        } else if (rate === 'hard') {
+          card.status = 'learning';
+          showToast('「学習中」として記録しました', 'warning');
+        } else if (rate === 'good') {
+          if (card.status !== 'mastered') {
+            animateNewestEgg = true;
+          }
+          card.status = 'mastered';
+          showToast('🥚 覚えた！たまごが増えました', 'success');
+        }
+        card.updatedAt = Date.now();
+        saveCards();
+
+        if (studyOrder.length > 1) {
+          currentIndex = (currentIndex + 1) % studyOrder.length;
+          isFlipped = false;
+        } else {
+          isFlipped = false;
+        }
+        renderStudyView();
+      }
+
+      // Image Processing (Resize & Compress to keep localStorage friendly)
+      function processImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showToast('画像ファイル（PNG / JPG / WebP / GIF）を選んでください。', 'error');
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          const rawUrl = reader.result;
+
+          // Keep animated GIF or SVG as-is if small enough
+          if (file.type === 'image/gif' || file.type === 'image/svg+xml') {
+            if (file.size > 2.5 * 1024 * 1024) {
+              showToast('GIF/SVGが大きすぎます（2.5MB以下推奨）。', 'warning');
+              return;
+            }
+            setDraftImage(rawUrl, file.name || 'image');
+            return;
           }
 
-          if (state.dueOnly || isCardDueToday(target, today)) {
-            if (target.srsStep < SRS_DAYS.length) {
-              const nextOffset = SRS_DAYS[target.srsStep];
-              target.srsStep += 1;
-              target.nextDueDate = addDays(target.firstCorrectDate, nextOffset);
-              // Ensure next due date is always in the future if user caught up late
-              if (target.nextDueDate <= today) {
-                target.nextDueDate = addDays(today, 1);
+          const img = new Image();
+          img.onload = () => {
+            const MAX_DIM = 1280;
+            let w = img.naturalWidth;
+            let h = img.naturalHeight;
+            if (w > MAX_DIM || h > MAX_DIM) {
+              if (w >= h) {
+                h = Math.round((h * MAX_DIM) / w);
+                w = MAX_DIM;
+              } else {
+                w = Math.round((w * MAX_DIM) / h);
+                h = MAX_DIM;
               }
-              showToast(`正解！🦔 次回は ${target.nextDueDate} です`);
-            } else {
-              target.srsStep = SRS_DAYS.length + 1;
-              target.nextDueDate = null;
-              showToast('28日間の復習サイクルを完走しました！🦔');
             }
-          }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
 
-          if (state.dueOnly) {
-            // Remove from today's queue
-            state.sessionQueue.splice(state.currentIndex, 1);
-            if (state.currentIndex >= state.sessionQueue.length) {
-              state.currentIndex = 0;
-            }
-          } else {
-            state.currentIndex = (state.currentIndex + 1) % cards.length;
-          }
+            // Use PNG only if small transparent likely; otherwise JPEG for compact storage
+            const usePng = file.type === 'image/png' && file.size < 250 * 1024;
+            const outMime = usePng ? 'image/png' : 'image/jpeg';
+            const dataUrl = canvas.toDataURL(outMime, 0.84);
+            setDraftImage(dataUrl, file.name || 'image.jpg');
+          };
+          img.onerror = () => {
+            showToast('画像の読み込みに失敗しました。', 'error');
+          };
+          img.src = rawUrl;
+        };
+        reader.onerror = () => showToast('ファイルの読み込みに失敗しました。', 'error');
+        reader.readAsDataURL(file);
+      }
+
+      function setDraftImage(dataUrl, name) {
+        draftImageData = dataUrl;
+        draftImageName = name || '画像';
+        if (dataUrl) {
+          $('image-preview').src = dataUrl;
+          const bytes = estimateDataUrlBytes(dataUrl);
+          $('image-meta-text').textContent = `${draftImageName} (${formatBytes(bytes)})`;
+          $('image-upload-prompt').classList.add('hidden');
+          $('image-preview-wrap').classList.remove('hidden');
         } else {
-          // Wrong answer: unlimited retries! Move card to the end of the queue
-          target.retryCount = (target.retryCount || 0) + 1;
-          const [missedId] = state.sessionQueue.splice(state.currentIndex, 1);
-          state.sessionQueue.push(missedId);
-          if (state.currentIndex >= state.sessionQueue.length) {
-            state.currentIndex = 0;
+          $('image-preview').src = '';
+          $('image-meta-text').textContent = '';
+          $('image-upload-prompt').classList.remove('hidden');
+          $('image-preview-wrap').classList.add('hidden');
+        }
+      }
+
+      // Modal Controls
+      function openCardModal(card = null) {
+        syncDeckSelectors();
+        editingCardId = card ? card.id : null;
+        $('modal-card-title').textContent = card ? 'カードを編集' : '新しいカードを作成';
+        $('input-deck').value = card ? (card.deck || '') : (studyDeckFilter !== 'all' ? studyDeckFilter : (getDecks()[0] || '一般'));
+        $('input-question').value = card ? card.question : '';
+        $('input-origin').value = card ? (card.origin || '') : '';
+        $('input-answer').value = card ? card.answer : '';
+        $('input-explanation').value = card ? (card.explanation || '') : '';
+        $('input-image-file').value = '';
+        setDraftImage(card ? card.image : null, card ? card.imageName : '');
+        $('modal-card').classList.remove('hidden');
+        setTimeout(() => $('input-question').focus(), 40);
+        refreshIcons();
+      }
+
+      function closeCardModal() {
+        $('modal-card').classList.add('hidden');
+        editingCardId = null;
+      }
+
+      function openLightbox(src) {
+        if (!src) return;
+        $('lightbox-image').src = src;
+        $('modal-lightbox').classList.remove('hidden');
+        refreshIcons();
+      }
+
+      function closeLightbox() {
+        $('modal-lightbox').classList.add('hidden');
+        $('lightbox-image').src = '';
+      }
+
+      function openConfirmDelete(id) {
+        const card = cards.find(c => c.id === id);
+        if (!card) return;
+        pendingDeleteId = id;
+        $('confirm-message').textContent = `「${card.question.slice(0, 30)}${card.question.length > 30 ? '…' : ''}」を削除します。この操作は取り消せません。`;
+        $('modal-confirm').classList.remove('hidden');
+      }
+
+      function closeConfirmDelete() {
+        $('modal-confirm').classList.add('hidden');
+        pendingDeleteId = null;
+      }
+
+      // Event Bindings
+      $('tab-study').addEventListener('click', () => { activeTab = 'study'; render(); });
+      $('tab-manage').addEventListener('click', () => { activeTab = 'manage'; render(); });
+
+      $('study-deck-filter').addEventListener('change', (e) => {
+        studyDeckFilter = e.target.value;
+        isFlipped = false;
+        rebuildStudyOrder();
+        renderStudyView();
+      });
+
+      $('btn-study-shuffle').addEventListener('click', () => {
+        isShuffled = !isShuffled;
+        isFlipped = false;
+        rebuildStudyOrder();
+        renderStudyView();
+        showToast(isShuffled ? 'シャッフルしました' : '登録順に戻しました', 'info');
+      });
+
+      $('btn-quick-add').addEventListener('click', () => openCardModal());
+      $('btn-empty-add').addEventListener('click', () => openCardModal());
+      $('btn-manage-add').addEventListener('click', () => openCardModal());
+
+      $('card-front').addEventListener('click', () => toggleFlip(true));
+      $('card-front').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleFlip(true);
+        }
+      });
+      $('btn-flip-to-front').addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFlip(false);
+      });
+      $('btn-flip').addEventListener('click', () => toggleFlip());
+      $('btn-prev').addEventListener('click', () => goCard(-1));
+      $('btn-next').addEventListener('click', () => goCard(1));
+
+      $('btn-card-edit-inline').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const card = cards.find(c => c.id === studyOrder[currentIndex]);
+        if (card) openCardModal(card);
+      });
+
+      $('back-image').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLightbox($('back-image').src);
+      });
+      $('btn-zoom-image').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLightbox($('back-image').src);
+      });
+
+      document.querySelectorAll('.rate-btn').forEach(btn => {
+        btn.addEventListener('click', () => rateCurrentCard(btn.dataset.rate));
+      });
+
+      // Manage View events
+      $('manage-search').addEventListener('input', (e) => {
+        manageSearch = e.target.value;
+        renderManageView();
+      });
+      $('manage-deck-filter').addEventListener('change', (e) => {
+        manageDeckFilter = e.target.value;
+        renderManageView();
+      });
+
+      $('manage-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = btn.dataset.id;
+        const action = btn.dataset.action;
+        const card = cards.find(c => c.id === id);
+        if (!card) return;
+
+        if (action === 'edit') {
+          openCardModal(card);
+        } else if (action === 'delete') {
+          openConfirmDelete(id);
+        } else if (action === 'zoom') {
+          openLightbox(card.image);
+        } else if (action === 'study') {
+          studyDeckFilter = 'all';
+          isShuffled = false;
+          rebuildStudyOrder(id);
+          isFlipped = false;
+          activeTab = 'study';
+          render();
+        }
+      });
+
+      // Modal Form
+      $('btn-modal-close').addEventListener('click', closeCardModal);
+      $('btn-modal-cancel').addEventListener('click', closeCardModal);
+      $('modal-card').addEventListener('click', (e) => {
+        if (e.target === $('modal-card')) closeCardModal();
+      });
+
+      $('btn-trigger-file').addEventListener('click', () => $('input-image-file').click());
+      $('btn-replace-image').addEventListener('click', () => $('input-image-file').click());
+      $('btn-remove-image').addEventListener('click', () => {
+        $('input-image-file').value = '';
+        setDraftImage(null, '');
+      });
+      $('input-image-file').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) processImageFile(file);
+      });
+
+      // Drag & Drop for Image Upload
+      const dropzone = $('image-dropzone');
+      ['dragenter', 'dragover'].forEach(ev => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.add('dropzone-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(ev => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('dropzone-active');
+        });
+      });
+      dropzone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) processImageFile(file);
+      });
+
+      // Paste Image while Modal is open
+      window.addEventListener('paste', (e) => {
+        if ($('modal-card').classList.contains('hidden')) return;
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type && item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+              processImageFile(file);
+              showToast('クリップボードから画像を読み込みました', 'success');
+              break;
+            }
           }
-          showToast('あとでもう一度出題します！');
+        }
+      });
+
+      $('form-card').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const deck = $('input-deck').value.trim() || '未分類';
+        const question = $('input-question').value.trim();
+        const origin = $('input-origin').value.trim();
+        const answer = $('input-answer').value.trim();
+        const explanation = $('input-explanation').value.trim();
+
+        if (!question || !answer) {
+          showToast('問題と解答は必須です', 'error');
+          return;
         }
 
-        saveState();
-        renderStudy();
-      }
-
-      function switchDeck(deckId) {
-        state.activeDeckId = deckId;
-        state.isFlipped = false;
-        rebuildSessionQueue();
-        saveState();
-        render();
-      }
-
-      exportHtmlBtn.addEventListener('click', () => {
-        const payload = {
-          version: 3,
-          exportedAt: new Date().toISOString(),
-          totalCorrect: state.totalCorrect,
-          activeDeckId: state.activeDeckId,
-          dueOnly: state.dueOnly,
-          decks: state.decks
-        };
-        const embEl = document.getElementById('embedded-state');
-        if (embEl) {
-          embEl.textContent = JSON.stringify(payload);
+        if (editingCardId) {
+          const target = cards.find(c => c.id === editingCardId);
+          if (target) {
+            target.deck = deck;
+            target.question = question;
+            target.origin = origin;
+            target.answer = answer;
+            target.explanation = explanation;
+            target.image = draftImageData;
+            target.imageName = draftImageName;
+            target.updatedAt = Date.now();
+          }
+          saveCards();
+          closeCardModal();
+          showToast('カードを更新しました', 'success');
+          render();
+        } else {
+          const newCard = {
+            id: uid(),
+            deck,
+            question,
+            origin,
+            answer,
+            explanation,
+            image: draftImageData,
+            imageName: draftImageName,
+            status: 'new',
+            updatedAt: Date.now()
+          };
+          cards.unshift(newCard);
+          saveCards();
+          closeCardModal();
+          showToast('カードを追加しました', 'success');
+          if (activeTab === 'study') {
+            if (studyDeckFilter !== 'all' && studyDeckFilter !== deck) {
+              studyDeckFilter = 'all';
+            }
+            rebuildStudyOrder(newCard.id);
+            isFlipped = false;
+          }
+          render();
         }
-        const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `flashcards_${getTodayStr()}.html`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        showToast('進捗と 🦔 入りのHTMLを保存しました');
       });
 
-      exportJsonBtn.addEventListener('click', () => {
-        const payload = {
-          version: 3,
-          exportedAt: new Date().toISOString(),
-          totalCorrect: state.totalCorrect,
-          activeDeckId: state.activeDeckId,
-          dueOnly: state.dueOnly,
-          decks: state.decks
-        };
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `flashcards_save_${getTodayStr()}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        showToast('進捗と 🦔 をセーブファイルに保存しました');
+      // Lightbox & Confirm Delete
+      $('btn-lightbox-close').addEventListener('click', closeLightbox);
+      $('modal-lightbox').addEventListener('click', (e) => {
+        if (e.target === $('modal-lightbox')) closeLightbox();
       });
 
-      importJsonBtn.addEventListener('click', () => {
-        importJsonInput.value = '';
-        importJsonInput.click();
+      $('btn-confirm-cancel').addEventListener('click', closeConfirmDelete);
+      $('modal-confirm').addEventListener('click', (e) => {
+        if (e.target === $('modal-confirm')) closeConfirmDelete();
+      });
+      $('btn-confirm-ok').addEventListener('click', () => {
+        if (pendingDeleteId) {
+          cards = cards.filter(c => c.id !== pendingDeleteId);
+          saveCards();
+          rebuildStudyOrder();
+          showToast('カードを削除しました', 'info');
+          render();
+        }
+        closeConfirmDelete();
       });
 
-      importJsonInput.addEventListener('change', (e) => {
+      // JSON Export / Import
+      $('btn-export-json').addEventListener('click', () => {
+        try {
+          const blob = new Blob([JSON.stringify(cards, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          const pname = (getActiveProfile()?.name || 'flashcards').replace(/[\\/:*?"<>|]/g, '_');
+          a.download = `${pname}_${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast('JSONファイルを書き出しました', 'success');
+        } catch (err) {
+          showToast('書き出しに失敗しました', 'error');
+        }
+      });
+
+      $('input-import-json').addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = (ev) => {
+        reader.onload = () => {
           try {
-            const parsed = JSON.parse(String(ev.target.result || ''));
-            if (!Array.isArray(parsed.decks) || parsed.decks.length === 0) {
-              showToast('セーブデータの形式が正しくありません');
-              return;
-            }
-            state.decks = parsed.decks.map(d => ({
-              ...d,
-              cards: (d.cards || []).map(c => ({
-                firstCorrectDate: null,
-                srsStep: 0,
-                nextDueDate: null,
-                retryCount: 0,
-                ...c
-              }))
-            }));
-            state.activeDeckId = parsed.activeDeckId || state.decks[0].id;
-            state.totalCorrect = Number(parsed.totalCorrect) || 0;
-            state.dueOnly = typeof parsed.dueOnly === 'boolean' ? parsed.dueOnly : true;
-            state.isFlipped = false;
-            rebuildSessionQueue();
-            saveState();
+            const imported = JSON.parse(reader.result);
+            if (!Array.isArray(imported)) throw new Error('Invalid format');
+            let added = 0;
+            const existingIds = new Set(cards.map(c => c.id));
+            imported.forEach(item => {
+              if (!item || typeof item.question !== 'string' || typeof item.answer !== 'string') return;
+              const newItem = {
+                id: item.id && !existingIds.has(item.id) ? item.id : uid(),
+                deck: typeof item.deck === 'string' ? item.deck : 'インポート',
+                question: item.question,
+                origin: typeof item.origin === 'string' ? item.origin : '',
+                answer: item.answer,
+                explanation: typeof item.explanation === 'string' ? item.explanation : '',
+                image: typeof item.image === 'string' && item.image.startsWith('data:image/') ? item.image : null,
+                imageName: typeof item.imageName === 'string' ? item.imageName : '',
+                status: ['new', 'learning', 'mastered'].includes(item.status) ? item.status : 'new',
+                updatedAt: Date.now()
+              };
+              cards.unshift(newItem);
+              existingIds.add(newItem.id);
+              added++;
+            });
+            saveCards();
+            rebuildStudyOrder();
             render();
-            showToast(`セーブデータを読み込みました（🦔 ${state.totalCorrect}匹）`);
+            showToast(`${added}枚のカードを読み込みました`, 'success');
           } catch (err) {
-            showToast('ファイルの読み込みに失敗しました');
+            showToast('JSONファイルの形式が正しくありません', 'error');
           }
+          e.target.value = '';
         };
         reader.readAsText(file);
       });
 
-      tabStudy.addEventListener('click', () => {
-        state.mode = 'study';
-        render();
-      });
+      // Bulk Text Import Logic
+      const BULK_SAMPLE_TEXT = [
+        '用語|元になった単語|日本語訳|かんたんな解説|画像データ|カテゴリ',
+        'ROI|Return on Investment|投資利益率|投資した費用に対してどれだけ利益が出たかの割合||ビジネス',
+        'UX|User Experience|ユーザー体験|製品やサービスを使う中で得られる体験・満足度||IT・デザイン',
+        'SQL|Structured Query Language|構造化問い合わせ言語|データベースの操作・検索を行うための言語||IT・開発',
+        'DNA|Deoxyribonucleic Acid|デオキシリボ核酸|遺伝情報を保持する物質。二重らせん構造をもつ||理科・生物'
+      ].join('\n');
 
-      tabManage.addEventListener('click', () => {
-        state.mode = 'manage';
-        render();
-      });
+      function isHeaderLine(parts) {
+        const first = (parts[0] || '').trim().replace(/^["']|["']$/g, '');
+        return ['用語', '単語', 'term', '問題', 'question'].includes(first.toLowerCase());
+      }
 
-      deckSelect.addEventListener('change', (e) => switchDeck(e.target.value));
-      manageDeckSelect.addEventListener('change', (e) => switchDeck(e.target.value));
+      function parseBulkText(rawText) {
+        const defaultDeck = $('input-bulk-default-deck').value.trim() || '一括登録';
+        const skipHeader = $('chk-bulk-skip-header').checked;
+        const lines = rawText.split(/\r?\n/);
+        const parsed = [];
+        let skipped = 0;
 
-      quickAddBtn.addEventListener('click', () => {
-        quickAddModal.classList.remove('hidden');
-        quickFrontInput.focus();
-      });
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (!line) continue;
 
-      quickAddCancelBtn.addEventListener('click', () => {
-        quickAddModal.classList.add('hidden');
-      });
+          const parts = line.split('|').map(p => p.trim());
+          if (i === 0 && skipHeader && isHeaderLine(parts)) {
+            skipped++;
+            continue;
+          }
+          // Skip header even if preceded by blank lines
+          if (parsed.length === 0 && skipped === 0 && skipHeader && isHeaderLine(parts)) {
+            skipped++;
+            continue;
+          }
 
-      quickAddForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const deck = getActiveDeck();
-        if (!deck) return;
-        const front = quickFrontInput.value.trim();
-        const back = quickBackInput.value.trim();
-        const note = quickNoteInput.value.trim();
-        if (!front || !back) return;
+          const question = parts[0] || '';
+          const origin = parts[1] || '';
+          const answer = parts[2] || '';
+          const explanation = parts[3] || '';
+          const rawImage = parts[4] || '';
+          const deck = parts[5] || defaultDeck;
 
-        const card = makeCard(uid(), front, back, note);
-        deck.cards.push(card);
-        state.sessionQueue.push(card.id);
-        quickFrontInput.value = '';
-        quickBackInput.value = '';
-        quickNoteInput.value = '';
-        quickAddModal.classList.add('hidden');
-        saveState();
-        render();
-        showToast('カードを追加しました');
-      });
+          // Support shorthand "用語|日本語訳" (2 columns only)
+          let finalOrigin = origin;
+          let finalAnswer = answer;
+          if (parts.length === 2) {
+            finalOrigin = '';
+            finalAnswer = parts[1];
+          }
 
-      filterUnlearnedBtn.addEventListener('click', () => {
-        state.dueOnly = !state.dueOnly;
-        state.isFlipped = false;
-        rebuildSessionQueue();
-        saveState();
-        renderStudy();
-      });
+          if (!question || !finalAnswer) {
+            skipped++;
+            continue;
+          }
 
-      shuffleBtn.addEventListener('click', () => {
-        if (state.sessionQueue.length < 2) return;
-        for (let i = state.sessionQueue.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [state.sessionQueue[i], state.sessionQueue[j]] = [state.sessionQueue[j], state.sessionQueue[i]];
-        }
-        state.currentIndex = 0;
-        state.isFlipped = false;
-        renderStudy();
-        showToast('出題順をシャッフルしました');
-      });
-
-      resetProgressBtn.addEventListener('click', () => {
-        const deck = getActiveDeck();
-        if (!deck) return;
-        openConfirm('進捗をリセット', `「${deck.name}」の復習スケジュールを初期化しますか？（累計の 🦔 はそのまま残ります）`, () => {
-          deck.cards.forEach(c => {
-            c.firstCorrectDate = null;
-            c.srsStep = 0;
-            c.nextDueDate = null;
-            c.retryCount = 0;
+          const validImage = rawImage.startsWith('data:image/') ? rawImage : null;
+          parsed.push({
+            deck,
+            question,
+            origin: finalOrigin,
+            answer: finalAnswer,
+            explanation,
+            image: validImage,
+            imageName: validImage ? 'imported_image' : ''
           });
-          state.isFlipped = false;
-          rebuildSessionQueue();
-          saveState();
-          renderStudy();
-          showToast('進捗をリセットしました');
-        });
-      });
+        }
+        return { parsed, skipped };
+      }
 
-      flashcard.addEventListener('click', flipCard);
-      flipBtn.addEventListener('click', flipCard);
-      againBtn.addEventListener('click', () => markCard(false));
-      knownBtn.addEventListener('click', () => markCard(true));
+      function updateBulkPreview() {
+        const { parsed, skipped } = parseBulkText($('input-bulk-text').value);
+        $('bulk-preview-count').innerHTML = `登録可能: <strong class="text-[#8c6e54] tabular-nums">${parsed.length}</strong>件`;
+        $('btn-bulk-submit').disabled = parsed.length === 0;
+        $('bulk-skip-info').textContent = skipped > 0 ? `${skipped}行をスキップ（見出し・形式不足）` : '';
 
-      prevCardBtn.addEventListener('click', () => {
-        const cards = getSessionCards();
-        if (cards.length === 0) return;
-        state.currentIndex = (state.currentIndex - 1 + cards.length) % cards.length;
-        state.isFlipped = false;
-        renderStudy();
-      });
-
-      nextCardBtn.addEventListener('click', () => {
-        const cards = getSessionCards();
-        if (cards.length === 0) return;
-        state.currentIndex = (state.currentIndex + 1) % cards.length;
-        state.isFlipped = false;
-        renderStudy();
-      });
-
-      showAllCardsBtn.addEventListener('click', () => {
-        state.dueOnly = false;
-        state.isFlipped = false;
-        rebuildSessionQueue();
-        saveState();
-        renderStudy();
-      });
-
-      emptyGoManageBtn.addEventListener('click', () => {
-        state.mode = 'manage';
-        render();
-      });
-
-      newDeckForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const name = newDeckNameInput.value.trim();
-        if (!name) return;
-        const newDeck = { id: uid(), name, cards: [] };
-        state.decks.push(newDeck);
-        state.activeDeckId = newDeck.id;
-        state.isFlipped = false;
-        rebuildSessionQueue();
-        newDeckNameInput.value = '';
-        saveState();
-        render();
-        showToast(`デッキ「${name}」を作成しました`);
-      });
-
-      deleteDeckBtn.addEventListener('click', () => {
-        if (state.decks.length <= 1) {
-          showToast('最後のデッキは削除できません');
+        const list = $('bulk-preview-list');
+        if (parsed.length === 0) {
+          list.innerHTML = '<div class="p-3 text-center text-stone-400">テキストを入力するとここにプレビューが表示されます</div>';
           return;
         }
-        const deck = getActiveDeck();
-        openConfirm('デッキを削除', `「${deck.name}」とその中のカード（${deck.cards.length}枚）を削除しますか？`, () => {
-          state.decks = state.decks.filter(d => d.id !== deck.id);
-          state.activeDeckId = state.decks[0].id;
-          state.isFlipped = false;
-          rebuildSessionQueue();
-          saveState();
-          render();
-          showToast('デッキを削除しました');
-        });
-      });
 
-      exportCsvBtn.addEventListener('click', () => {
-        const deck = getActiveDeck();
-        if (!deck || deck.cards.length === 0) {
-          showToast('書き出すカードがありません');
-          return;
+        const previewRows = parsed.slice(0, 5).map(item => `
+          <div class="grid grid-cols-12 gap-2 px-3 py-2 border-t border-[#dce6ea]/80 first:border-t-0 bg-[#fffefb] items-start">
+            <div class="col-span-3 font-bold text-stone-800 break-words">${escapeHtml(item.question)}</div>
+            <div class="col-span-3 text-[#7a6048] break-words">${item.origin ? escapeHtml(item.origin) : '<span class="text-stone-300">-</span>'}</div>
+            <div class="col-span-4 text-stone-700 break-words">${escapeHtml(item.answer)}</div>
+            <div class="col-span-2 text-right"><span class="inline-block px-1.5 py-0.5 rounded bg-[#eef4f6] text-stone-600 text-[10px] font-medium truncate max-w-full">${escapeHtml(item.deck)}</span></div>
+          </div>
+        `).join('');
+
+        const moreRow = parsed.length > 5
+          ? `<div class="px-3 py-1.5 text-center text-[11px] text-stone-500 bg-[#f8f6f0] border-t border-[#dce6ea]/80">ほか ${parsed.length - 5}件</div>`
+          : '';
+
+        list.innerHTML = `
+          <div class="grid grid-cols-12 gap-2 px-3 py-1.5 bg-[#eef4f6] text-[10px] font-bold text-stone-500">
+            <div class="col-span-3">用語（表）</div>
+            <div class="col-span-3">元になった単語</div>
+            <div class="col-span-4">日本語訳</div>
+            <div class="col-span-2 text-right">カテゴリ</div>
+          </div>
+          ${previewRows}
+          ${moreRow}
+        `;
+      }
+
+      function openBulkModal() {
+        syncDeckSelectors();
+        $('input-bulk-default-deck').value = studyDeckFilter !== 'all' ? studyDeckFilter : (getDecks()[0] || '一括登録');
+        updateBulkPreview();
+        $('modal-bulk').classList.remove('hidden');
+        setTimeout(() => $('input-bulk-text').focus(), 40);
+        refreshIcons();
+      }
+
+      function closeBulkModal() {
+        $('modal-bulk').classList.add('hidden');
+      }
+
+      $('btn-quick-bulk').addEventListener('click', openBulkModal);
+      $('btn-manage-bulk').addEventListener('click', openBulkModal);
+      $('btn-bulk-close').addEventListener('click', closeBulkModal);
+      $('btn-bulk-cancel').addEventListener('click', closeBulkModal);
+      $('modal-bulk').addEventListener('click', (e) => {
+        if (e.target === $('modal-bulk')) closeBulkModal();
+      });
+      $('btn-bulk-sample').addEventListener('click', () => {
+        $('input-bulk-text').value = BULK_SAMPLE_TEXT;
+        updateBulkPreview();
+      });
+      $('input-bulk-text').addEventListener('input', updateBulkPreview);
+      $('input-bulk-default-deck').addEventListener('input', updateBulkPreview);
+      $('chk-bulk-skip-header').addEventListener('change', updateBulkPreview);
+
+      $('btn-bulk-submit').addEventListener('click', () => {
+        const { parsed } = parseBulkText($('input-bulk-text').value);
+        if (parsed.length === 0) return;
+
+        const now = Date.now();
+        const newCards = parsed.map((item, idx) => ({
+          id: uid(),
+          deck: item.deck,
+          question: item.question,
+          origin: item.origin,
+          answer: item.answer,
+          explanation: item.explanation,
+          image: item.image,
+          imageName: item.imageName,
+          status: 'new',
+          updatedAt: now - idx
+        }));
+
+        cards = [...newCards, ...cards];
+        saveCards();
+        $('input-bulk-text').value = '';
+        closeBulkModal();
+
+        if (activeTab === 'study') {
+          studyDeckFilter = 'all';
+          rebuildStudyOrder(newCards[0].id);
+          isFlipped = false;
         }
-        const csvEscape = (v) => '"' + String(v || '').replace(/"/g, '""') + '"';
-        const rows = deck.cards.map(c => [csvEscape(c.front), csvEscape(c.back), csvEscape(c.note || '')].join(','));
-        const csvContent = '\uFEFF' + rows.join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${deck.name}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        showToast('CSVをダウンロードしました');
-      });
-
-      addCardForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const deck = getActiveDeck();
-        if (!deck) return;
-        const front = frontInput.value.trim();
-        const back = backInput.value.trim();
-        const note = noteInput.value.trim();
-        if (!front || !back) return;
-
-        const card = makeCard(uid(), front, back, note);
-        deck.cards.push(card);
-        state.sessionQueue.push(card.id);
-        frontInput.value = '';
-        backInput.value = '';
-        noteInput.value = '';
-        frontInput.focus();
-        saveState();
         render();
-        showToast('カードを追加しました');
+        showToast(`${newCards.length}枚のカードを一括登録しました！`, 'success');
       });
 
-      bulkImportForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const activeDeck = getActiveDeck();
-        if (!activeDeck) return;
-        const lines = bulkInput.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        let added = 0;
-        let createdDecks = 0;
-        let lastCreatedDeckId = null;
-
-        function getOrCreateDeckByName(name) {
-          let found = state.decks.find(d => d.name === name);
-          if (!found) {
-            found = { id: uid(), name, cards: [] };
-            state.decks.push(found);
-            createdDecks++;
-            lastCreatedDeckId = found.id;
-          }
-          return found;
-        }
-
-        for (const line of lines) {
-          let parts;
-          if (line.includes('|')) {
-            parts = line.split('|');
-            if (parts.length >= 3) {
-              const front = parts[0].trim();
-              const eng = parts[1].trim();
-              const back = parts[2].trim();
-              const cat = parts[3] ? parts[3].trim() : '';
-              const note = [eng ? `英語: ${eng}` : '', cat ? `分野: ${cat}` : ''].filter(Boolean).join(' ｜ ');
-              if (front && back) {
-                const targetDeck = cat ? getOrCreateDeckByName(cat) : activeDeck;
-                const card = makeCard(uid(), front, back, note);
-                targetDeck.cards.push(card);
-                if (targetDeck.id === state.activeDeckId) {
-                  state.sessionQueue.push(card.id);
-                }
-                added++;
-              }
-              continue;
-            }
-          } else {
-            parts = line.includes('\t') ? line.split('\t') : line.split(',');
-          }
-          if (parts.length >= 2) {
-            const front = parts[0].trim();
-            const back = parts[1].trim();
-            const note = parts.slice(2).join(',').trim();
-            if (front && back) {
-              const card = makeCard(uid(), front, back, note);
-              activeDeck.cards.push(card);
-              state.sessionQueue.push(card.id);
-              added++;
-            }
-          }
-        }
-        if (added > 0) {
-          if (lastCreatedDeckId && createdDecks > 0) {
-            state.activeDeckId = lastCreatedDeckId;
-            rebuildSessionQueue();
-          }
-          bulkInput.value = '';
-          saveState();
-          render();
-          const deckMsg = createdDecks > 0 ? `（新規デッキ ${createdDecks}件作成）` : '';
-          showToast(`${added}枚のカードを振り分け追加しました${deckMsg}`);
-        } else {
-          showToast('有効な行が見つかりませんでした（「表面 | 英語 | 意味 | 分野」または「表面, 裏面」で入力してください）');
+      // Pipe-delimited Text Export
+      $('btn-export-text').addEventListener('click', () => {
+        try {
+          const header = '用語|元になった単語|日本語訳|かんたんな解説|画像データ|カテゴリ';
+          const lines = cards.map(c => {
+            const clean = (v) => String(v || '').replace(/\r?\n/g, ' ').replace(/\|/g, '／');
+            return [
+              clean(c.question),
+              clean(c.origin),
+              clean(c.answer),
+              clean(c.explanation),
+              '',
+              clean(c.deck || '未分類')
+            ].join('|');
+          });
+          const content = [header, ...lines].join('\n');
+          const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          const pname = (getActiveProfile()?.name || 'flashcards').replace(/[\\/:*?"<>|]/g, '_');
+          a.download = `${pname}_${new Date().toISOString().slice(0, 10)}.txt`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast('テキスト形式（|区切り）で書き出しました', 'success');
+        } catch (err) {
+          showToast('書き出しに失敗しました', 'error');
         }
       });
 
-      cardList.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-action]');
+      // Profile / Exam Switcher Logic
+      function renderProfilesList() {
+        const list = $('profiles-list');
+        list.innerHTML = profiles.map(p => {
+          const isActive = p.id === activeProfileId;
+          const count = Array.isArray(p.cards) ? p.cards.length : 0;
+          const mastered = Array.isArray(p.cards) ? p.cards.filter(c => c.status === 'mastered').length : 0;
+          const canDelete = profiles.length > 1;
+          return `
+            <div class="flex items-center gap-2 p-3 rounded-2xl border transition ${isActive ? 'border-[#cbb79e] bg-[#faf6ef]' : 'border-[#dce6ea] bg-[#fffefb] hover:bg-[#f8f6f0]'}">
+              <button type="button" data-prof-action="select" data-prof-id="${escapeHtml(p.id)}" class="flex-1 min-w-0 text-left">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-sm text-stone-800 truncate">${escapeHtml(p.name)}</span>
+                  ${isActive ? '<span class="px-1.5 py-0.5 rounded-full bg-[#94775d] text-white text-[10px] font-semibold shrink-0">選択中</span>' : ''}
+                </div>
+                <p class="text-[11px] text-stone-500 mt-0.5 tabular-nums">${count}枚（覚えた ${mastered}枚）</p>
+              </button>
+              <button type="button" data-prof-action="rename" data-prof-id="${escapeHtml(p.id)}" class="p-1.5 rounded-lg text-stone-400 hover:text-[#8c6e54] hover:bg-[#fffefb] transition" title="名前を変更">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+              ${canDelete ? `<button type="button" data-prof-action="delete" data-prof-id="${escapeHtml(p.id)}" class="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition" title="削除"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+            </div>
+          `;
+        }).join('');
+        refreshIcons();
+      }
+
+      function switchProfile(id) {
+        const target = profiles.find(p => p.id === id);
+        if (!target) return;
+        const current = getActiveProfile();
+        if (current) current.cards = cards;
+        activeProfileId = target.id;
+        cards = Array.isArray(target.cards) ? target.cards : [];
+        target.cards = cards;
+        studyDeckFilter = 'all';
+        manageDeckFilter = 'all';
+        manageSearch = '';
+        $('manage-search').value = '';
+        isFlipped = false;
+        rebuildStudyOrder();
+        saveCards();
+        render();
+        renderProfilesList();
+        showToast(`「${target.name}」に切り替えました`, 'success');
+      }
+
+      function openProfilesModal() {
+        renderProfilesList();
+        $('modal-profiles').classList.remove('hidden');
+        refreshIcons();
+      }
+
+      function closeProfilesModal() {
+        $('modal-profiles').classList.add('hidden');
+      }
+
+      let editingProfileId = null;
+      $('btn-open-profiles').addEventListener('click', openProfilesModal);
+      $('btn-profiles-close').addEventListener('click', closeProfilesModal);
+      $('modal-profiles').addEventListener('click', (e) => {
+        if (e.target === $('modal-profiles')) closeProfilesModal();
+      });
+
+      $('profiles-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-prof-action]');
         if (!btn) return;
-        const deck = getActiveDeck();
-        if (!deck) return;
-        const id = btn.getAttribute('data-id');
-        const action = btn.getAttribute('data-action');
-        if (action === 'reset-card') {
-          const card = deck.cards.find(c => c.id === id);
-          if (card) {
-            card.firstCorrectDate = null;
-            card.srsStep = 0;
-            card.nextDueDate = null;
-            card.retryCount = 0;
-            if (!state.sessionQueue.includes(card.id)) {
-              state.sessionQueue.push(card.id);
+        const id = btn.dataset.profId;
+        const action = btn.dataset.profAction;
+        const target = profiles.find(p => p.id === id);
+        if (!target) return;
+
+        if (action === 'select') {
+          switchProfile(id);
+          closeProfilesModal();
+        } else if (action === 'rename') {
+          // Inline rename using a dedicated tiny row replacement
+          const row = btn.closest('div.flex');
+          if (!row) return;
+          editingProfileId = id;
+          row.innerHTML = `
+            <input type="text" id="inline-prof-rename" value="${escapeHtml(target.name)}" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-[#cbb79e] bg-[#fffefb] text-sm focus:outline-none focus:ring-2 focus:ring-[#b3977c]" />
+            <button type="button" id="inline-prof-save" class="px-3 py-1.5 rounded-lg bg-[#94775d] text-white text-xs font-semibold">保存</button>
+          `;
+          const input = $('inline-prof-rename');
+          input.focus();
+          const commitRename = () => {
+            const newName = input.value.trim();
+            if (newName) {
+              target.name = newName;
+              saveCards();
+              syncActiveProfileHeader();
+              showToast('名前を変更しました', 'success');
             }
-            saveState();
-            renderManage();
-            showToast('このカードを今日からやり直しに戻しました');
+            editingProfileId = null;
+            renderProfilesList();
+          };
+          $('inline-prof-save').addEventListener('click', commitRename);
+          input.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); commitRename(); }
+            if (ev.key === 'Escape') { editingProfileId = null; renderProfilesList(); }
+          });
+        } else if (action === 'delete') {
+          if (profiles.length <= 1) return;
+          profiles = profiles.filter(p => p.id !== id);
+          if (activeProfileId === id) {
+            activeProfileId = profiles[0].id;
+            cards = profiles[0].cards || [];
+            studyDeckFilter = 'all';
+            isFlipped = false;
+            rebuildStudyOrder();
           }
-        } else if (action === 'delete-card') {
-          deck.cards = deck.cards.filter(c => c.id !== id);
-          state.sessionQueue = state.sessionQueue.filter(qId => qId !== id);
-          if (state.currentIndex >= state.sessionQueue.length) state.currentIndex = 0;
-          saveState();
+          saveCards();
           render();
-          showToast('カードを削除しました');
+          renderProfilesList();
+          showToast(`「${target.name}」を削除しました`, 'info');
         }
       });
 
-      confirmCancelBtn.addEventListener('click', closeConfirm);
-      confirmOkBtn.addEventListener('click', () => {
-        const cb = confirmCallback;
-        closeConfirm();
-        if (typeof cb === 'function') cb();
+      $('form-new-profile').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = $('input-new-profile-name').value.trim();
+        if (!name) return;
+        const startEmpty = $('chk-new-profile-empty').checked;
+        const newProf = {
+          id: 'prof-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+          name,
+          cards: startEmpty ? [] : cards.map(c => ({ ...c, id: uid(), status: 'new' })),
+          createdAt: Date.now()
+        };
+        profiles.push(newProf);
+        $('input-new-profile-name').value = '';
+        switchProfile(newProf.id);
       });
 
-      document.addEventListener('keydown', (e) => {
-        const tag = (e.target && e.target.tagName) || '';
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        if (!confirmModal.classList.contains('hidden')) {
-          if (e.key === 'Escape') closeConfirm();
+      $('btn-copy-profile-url').addEventListener('click', () => {
+        const p = getActiveProfile();
+        if (!p) return;
+        const base = window.location.href.split('?')[0].split('#')[0];
+        const url = `${base}?profile=${encodeURIComponent(p.name)}`;
+        const fallbackCopy = () => {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast('専用URLをコピーしました', 'success');
+          } catch (_) {
+            showToast('コピーに失敗しました', 'error');
+          }
+          ta.remove();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(() => {
+            showToast('専用URLをコピーしました', 'success');
+          }).catch(fallbackCopy);
+        } else {
+          fallbackCopy();
+        }
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (!$('modal-lightbox').classList.contains('hidden')) {
+          if (e.key === 'Escape') closeLightbox();
           return;
         }
-        if (!quickAddModal.classList.contains('hidden')) {
-          if (e.key === 'Escape') quickAddModal.classList.add('hidden');
+        if (!$('modal-confirm').classList.contains('hidden')) {
+          if (e.key === 'Escape') closeConfirmDelete();
           return;
         }
-        if (state.mode !== 'study') return;
+        if (!$('modal-profiles').classList.contains('hidden')) {
+          if (e.key === 'Escape' && !editingProfileId) closeProfilesModal();
+          return;
+        }
+        if (!$('modal-bulk').classList.contains('hidden')) {
+          if (e.key === 'Escape') closeBulkModal();
+          return;
+        }
+        if (!$('modal-card').classList.contains('hidden')) {
+          if (e.key === 'Escape') closeCardModal();
+          return;
+        }
 
-        if (e.code === 'Space' || e.key === 'Enter') {
+        if (activeTab !== 'study') return;
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+        if (e.key === ' ') {
           e.preventDefault();
-          flipCard();
-        } else if (state.isFlipped && (e.key === '1' || e.key === 'ArrowLeft')) {
-          e.preventDefault();
-          markCard(false);
-        } else if (state.isFlipped && (e.key === '2' || e.key === 'ArrowRight')) {
-          e.preventDefault();
-          markCard(true);
+          toggleFlip();
+        } else if (e.key === 'ArrowRight') {
+          goCard(1);
+        } else if (e.key === 'ArrowLeft') {
+          goCard(-1);
+        } else if (isFlipped && e.key === '1') {
+          rateCurrentCard('again');
+        } else if (isFlipped && e.key === '2') {
+          rateCurrentCard('hard');
+        } else if (isFlipped && e.key === '3') {
+          rateCurrentCard('good');
         }
       });
 
-      loadState();
-      render();
+      // Init
+      (async () => {
+        await loadCards();
+        rebuildStudyOrder();
+        render();
+      })();
     })();
   </script>
-
-</body></html>
+</body>
+</html>
